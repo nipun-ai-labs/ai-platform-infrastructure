@@ -8,7 +8,7 @@
 
 ## Prepare privileged access
 
-Use one Azure Resource Manager service connection named `sc-dev` for dev. Each AzureCLI@2 task sets azureSubscription directly. If you rename the connection, update [bootstrap](../pipelines/terraform-bootstrap.yml), [both infrastructure tasks](../pipelines/terraform-infra.yml) and [cluster power](../pipelines/templates/power.yml). No secrets or queue-time endpoint selection are needed.
+Use one Azure Resource Manager service connection named `sc-dev` for dev. Each AzureCLI@2 task sets azureSubscription directly. If you rename the connection, update [bootstrap](../pipelines/terraform-bootstrap.yml), [infrastructure](../pipelines/terraform-infra.yml) and [cluster power](../pipelines/templates/power.yml). No secrets or queue-time endpoint selection are needed.
 
 1. In nipun-ai-labs open Project settings → Service connections → New service connection → Azure Resource Manager. Select workload identity federation. Use one single-tenant app registration and service principal. For manual setup, enter the tenant, subscription and client IDs and copy the generated issuer and subject exactly to the app's federated credential with audience `api://AzureADTokenExchange` for Azure public cloud. Verify and save.
 2. Disable access for all pipelines. Under Pipeline permissions explicitly authorize the pipelines using terraform-bootstrap.yml, terraform-infra.yml and cluster-lifecycle.yml. Keep ci-validation and PR jobs disconnected. Add protected main branch control on the connection. Do not add an approval check to sc-dev or the dev environment.

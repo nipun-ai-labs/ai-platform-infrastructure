@@ -83,13 +83,13 @@ Store YAML under `pipelines/` with common steps in `pipelines/templates/`. Use o
 | --- | --- | --- |
 | ci-validation.yml | PR and main | Terraform fmt, offline backend initialization, validate, policy checks and rendered Kubernetes validation without Azure credentials |
 | terraform-bootstrap.yml | Manual, default plan | Plan, apply or explicitly decommission state storage after dev teardown |
-| terraform-infra.yml | Manual, default plan | Preflight, cost report, plan and automatically execute the checked plan for an explicitly selected apply or destroy |
+| terraform-infra.yml | Manual, default plan | Run Terraform plan, apply or destroy directly with state ownership checks. Include capacity checks and cost estimates for plan and apply. |
 | cluster-configuration.yml | Manual after provisioning or policy updates | Validate context, diff and apply namespaces and policies, test authorization and network isolation |
 | cluster-lifecycle.yml | Manual status/start/stop and scheduled stop | Verify power state, coordinate with deployments, report residual costs and failures |
 
-- Restrict privileged runs to reviewed main commits. Use no manual approval checks in dev. Configure any future production approvals on the prod environment outside YAML. Reject stale, altered or mismatched plans. Limit sensitive plan retention and access. Never publish raw state or credentials.
+- Restrict privileged runs to reviewed main commits. Use no manual approval checks in dev. Configure any future production approvals on the prod environment outside YAML. Use fresh Terraform actions under the dev lock. Do not retain or reuse infrastructure plans. Never publish raw state or credentials.
 - Serialize conflicting operations across repositories using a common protected resource with an exclusive lock. Recheck state after acquiring the lock. A scheduled stop must defer during active releases, retry and alert if unsuccessful. Do not rely on Terraform locking alone for application coordination.
-- Block routine applies that would replace the cluster or delete the registry, namespaces or persistent data. Require a reviewed migration or explicit destructive workflow. Report affected applications and resources automatically. Keep anything needed for recovery outside the sandbox. Stop is the normal end-of-session action.
+- In dev, apply and destroy run with automatic approval. Review the plan before applying because replacements and deletions are possible. Report affected namespaces at teardown. Require explicit selection to delete the backend. Keep anything needed for recovery outside the sandbox. Stop is the normal end-of-session action.
 
 ## 5. Personal cost controls
 

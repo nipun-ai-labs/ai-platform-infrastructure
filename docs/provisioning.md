@@ -17,7 +17,7 @@ Both pipelines have one Terraform action selector. The default is `plan`. Choosi
 | Action | terraform-bootstrap | terraform-infra |
 | --- | --- | --- |
 | plan | Preview state infrastructure without applying or migrating | Preview changes to dev |
-| apply | Create or validate the backend and migrate first-run state | Create and apply a checked dev plan |
+| apply | Create or validate the backend and migrate first-run state | Run Terraform apply with automatic approval |
 | destroy | Permanently decommission the backend after dev teardown | Remove dev infrastructure and optionally the backend |
 
 Only infrastructure destroy uses the Include backend checkbox. It defaults to off. Plan and apply ignore the checkbox.
@@ -26,16 +26,16 @@ Only infrastructure destroy uses the Include backend checkbox. It defaults to of
 
 1. Queue terraform-bootstrap manually. The first apply creates the protected state resource group and storage and migrates local state to the empty bootstrap key using Entra. A repeat run checks the remote inventory, allows creation of the isolated session container as the sole additive upgrade and requires a clean final plan. An existing account with missing state stops the run. Follow the [recovery procedure](setup.md) for interrupted creation.
 2. Run terraform-infra with the default plan action after assigning sc-dev container access. Review the cost artifact, preflight and Terraform console diff. The first plan should show creation of the dev group. A plan-only run never authorizes execution.
-3. Select apply to create a fresh plan and automatically execute it after the dev lock and plan checks succeed. Drift, a changed context or a plan older than one hour requires a new run. Routine apply blocks deletes and replacements. Existing clusters must already be running.
-4. After application, the job checks ARM inventory, node pool settings, registry mode and kubelet grant. It requires a no-change second plan before publishing the six contract files. Investigate any drift before another apply. Do not treat role assignment as proof of a working image pull.
-5. Save the build URL, commit, version logs, cost report, diff and post-apply checks. Configure [lifecycle automation](lifecycle.md) and assign a shutdown owner before provisioning.
-6. Select destroy on terraform-infra for routine removal. The run lists the tenant catalog and Azure resources, then removes dev under the lock. Check Include backend for permanent removal. No inventory URL or separate confirmation is required.
+3. Select **apply** to run Terraform with automatic approval. Terraform creates a fresh plan and can replace or delete resources. Review **plan** before applying. Start existing clusters before planning or applying updates.
+4. After apply, the pipeline publishes one deployment contract per namespace. Run **plan** again to check for drift. Test image pulls separately during application integration.
+5. Save the build URL, commit, version logs, cost report and plan results. Configure [lifecycle automation](lifecycle.md) and assign a shutdown owner before provisioning.
+6. Select **destroy** to remove dev. The job checks state ownership, lists affected namespaces and runs Terraform destroy. Select **Include backend** only for a full reset.
 
-Infrastructure apply and destroy plans use the private dev state container under plans/<run>/<job>.tfplan. The pipeline binds the SHA-256 digest to the operation, source, run, job, subscription, tenant, Kubernetes patch and timestamp. Under the dev lock it compares a fresh plan and applies only the original file with Terraform state locking. The job deletes the active plan after execution. A storage policy expires abandoned plan blobs and versions after one day, subject to Azure processing and soft-delete recovery windows. Restrict access throughout recovery. Never place state under plans/.
+Each pipeline runs a single deployment job under the dev lock. Infrastructure actions run directly against the remote backend. No infrastructure plan files are saved, uploaded or reused.
 
 ## Final backend decommission
 
-For a full reset, select **destroy** and **Include backend** on terraform-infra. This runs both deletions under one dev lock. The selected scope is bound to the plan digest. Dev deletion must succeed and the dev group and tracked resources must be gone before backend deletion begins. If only storage remains, select **destroy** on terraform-bootstrap.
+For a full reset, select **destroy** and **Include backend** on terraform-infra. This runs both deletions under one dev lock. Dev deletion must succeed and the dev group and tracked resources must be gone before backend deletion begins. If only storage remains, select **destroy** on terraform-bootstrap.
 
 Keep the backend dedicated to this sandbox. Preserve any data you need elsewhere first. Check for unrelated file shares, queues, tables, old versions and snapshots. Stop other writers and ensure sc-dev has the bootstrap deletion and blob permissions. The pipeline does not delete your Azure DevOps project, service connection, GitHub repositories or subscription. To rebuild after a full reset, restore first-run grants and run bootstrap apply followed by infrastructure apply.
 

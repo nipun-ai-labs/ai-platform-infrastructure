@@ -1,6 +1,6 @@
 # Shared AI platform on AKS
 
-Milestone 1 defines the dev infrastructure and credential-free Azure Pipelines validation. [Milestone 2B](docs/provisioning.md) adds manual backend bootstrap, EUR cost reporting, checked dev plans and acceptance checks. All dev deployment jobs use one `dev` environment with an exclusive lock and no manual approvals. Selecting apply or destroy executes that action after automated checks. No resources are provisioned by CI.
+Milestone 1 defines the dev infrastructure and credential-free Azure Pipelines validation. [Milestone 2B](docs/provisioning.md) adds manual backend bootstrap, EUR cost reporting, direct Terraform actions and deployment contracts. All dev deployment jobs use one `dev` environment with an exclusive lock and no manual approvals. Selecting apply or destroy executes that action after automated checks. No resources are provisioned by CI.
 
 - [Milestone 2C – cluster start, stop and session expiry](docs/lifecycle.md)
 - [Requirements and milestones](REQUIREMENTS.md)

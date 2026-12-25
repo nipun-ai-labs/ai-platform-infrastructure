@@ -1,3 +1,4 @@
+import json
 import os
 import unittest
 from unittest.mock import patch
@@ -15,6 +16,34 @@ def node_capabilities():
 class Readiness(unittest.TestCase):
     def setUp(self):
         self.env = preflight.config()
+
+    def test_dev_state_scope(self):
+        group = self.env["platform"]["resource_group"]
+        expected = f"/subscriptions/{self.env['azure']['subscription_id']}/resourceGroups/{group}"
+        with patch.object(preflight.subprocess, "check_output") as pull:
+            pull.return_value = ""
+            preflight.check_dev_state(self.env, False)
+            with self.assertRaisesRegex(ValueError, "without matching state"):
+                preflight.check_dev_state(self.env, True)
+            ids = [expected, expected + "/providers/example"]
+            for outside in (False, True):
+                if outside:
+                    ids.append(expected + "-other")
+                pull.return_value = json.dumps({"resources": [{"mode": "managed", "instances": [
+                    {"attributes": {"id": rid}} for rid in ids]}]})
+                if outside:
+                    with self.assertRaisesRegex(ValueError, "outside"):
+                        preflight.check_dev_state(self.env, True)
+                else:
+                    preflight.check_dev_state(self.env, True)
+
+    def test_destroy_skips_capacity_checks(self):
+        with patch.object(preflight, "config", return_value=self.env), patch.object(preflight, "az"), patch.object(
+                preflight, "check_identity"), patch.object(preflight, "group_exists", return_value=True), patch.object(
+                preflight, "check_dev_state") as state, patch.object(preflight, "check_capacity") as capacity:
+            preflight.run("destroy")
+            state.assert_called_once_with(self.env, True)
+            capacity.assert_not_called()
 
     def test_address_space(self):
         preflight.validate_network(self.env)

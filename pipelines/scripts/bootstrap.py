@@ -1,22 +1,16 @@
 """Privileged entry point. Run only on a fresh protected Azure Pipelines agent."""
-import hashlib
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
 import tempfile
-import time
 from pathlib import Path
-from uuid import UUID
 
-from preflight import az, check_identity, config, group_exists, require, run as preflight
+from preflight import az, check_identity, config, group_exists, require
 
 ROOT = Path(__file__).resolve().parents[2]
 BOOT = ROOT / "terraform/bootstrap"
-DEV = ROOT / "terraform/environments/dev"
-TTL_SECONDS = 3600
 
 
 def tf(root, *args, capture=False, allowed=(0,)):
@@ -178,161 +172,21 @@ def decommission(env, path):
     require(not group_exists(state["resource_group"], env["region"]), "Backend group still exists")
 
 
-def fingerprint(path, action, created, job, context):
-    fields = ("BUILD_SOURCEVERSION", "BUILD_BUILDID", "TF_VAR_subscription_id",
-              "TF_VAR_tenant_id", "AKS_VERSION")
-    meta = [action, created, job, *(context[k] for k in fields)]
-    return hashlib.sha256(json.dumps(meta).encode() + path.read_bytes()).hexdigest()
-
-
-def verify_review(path, action, context, now):
-    created = int(context["REVIEW_TIME"])
-    require(0 <= now - created <= TTL_SECONDS, "Expired plan. Start a new run.")
-    require(fingerprint(path, action, created, context["REVIEW_JOB"], context)
-            == context["REVIEW_HASH"], "Plan content or review context changed")
-
-
-def inventory(env):
-    group = env["platform"]["resource_group"]
-    print("Affected tenant catalog:", ", ".join(env["namespaces"]))
-    for resource in az("resource", "list", "-g", group):
-        print(resource["type"], resource["name"])
-
-
-def execute(env, path, action, phase):
-    state = env["state"]
-    destroy = action in ("destroy", "destroy-all")
-    group = env["platform"]["resource_group"]
-    require(group.casefold() != state["resource_group"].casefold(), "State and dev groups must differ")
-    present = group_exists(group, env["region"])
-    require(present or (not destroy and phase != "verify"), "Expected dev group is missing")
-    if destroy:
-        inventory(env)
-    else:
-        clusters = az("aks", "list", "-g", group) if present else []
-        require(all(c["powerState"]["code"] == "Running" for c in clusters),
-                "Start AKS manually before planning or applying updates")
-        existing = 0
-        if clusters:
-            require(len(clusters) == 1 and clusters[0]["name"] == env["platform"]["cluster"],
-                    "Unexpected existing AKS inventory")
-            pools = clusters[0]["agentPoolProfiles"]
-            if len(pools) == 1 and pools[0]["vmSize"] == env["capacity"]["vm_size"]:
-                existing = min(pools[0]["count"], env["capacity"]["nodes"])
-        preflight(existing)
-    backend("dev")
-    require(not state["key"].startswith("plans/"), "Reserved plan prefix")
-    require(not present or exists(state, state["container"], state["key"]),
-            "Existing dev group without state. Review ownership and recover before retrying.")
-    init(DEV, "-backend-config=dev.tfbackend")
-    addresses = tf(DEV, "state", "list", capture=True).splitlines() if present else []
-    if present:
-        require("module.platform.azurerm_resource_group.dev" in addresses,
-                "Dev group is not managed by this state. Review ownership before importing.")
-    if destroy:
-        expected = f"/subscriptions/{env['azure']['subscription_id']}/resourceGroups/{group}"
-        snapshot = json.loads(tf(DEV, "state", "pull", capture=True))
-        managed = [instance["attributes"]["id"] for resource in snapshot["resources"]
-                   if resource["mode"] == "managed" for instance in resource["instances"]]
-        require(managed and all(rid.casefold() == expected.casefold() or
-                                rid.casefold().startswith(expected.casefold() + "/") for rid in managed),
-                "Dev state references resources outside the configured sandbox group")
-    if phase == "verify":
-        verify_platform(env)
-        return
-    context = os.environ
-    job = str(UUID(context["SYSTEM_JOBID"] if phase == "plan" else context["REVIEW_JOB"]))
-    blob = f"plans/{context['BUILD_BUILDID']}/{job}.tfplan"
-    if phase == "plan":
-        created = int(time.time())
-        data = saved_plan(DEV, path, destroy)
-        if action == "plan":
-            return
-        require(data.get("applyable"), "No executable changes. Use verify for an existing platform.")
-        digest = fingerprint(path, action, created, job, context)
-        storage(state, state["container"], "upload", blob, "--file", str(path), "--overwrite", "false")
-        for key, value in (("hash", digest), ("created", created), ("job", job)):
-            print(f"##vso[task.setvariable variable={key};isOutput=true;isReadOnly=true]{value}")
-        print("Review SHA-256:", digest)
-        return
-
-    require(phase == "execute" and action in ("apply", "destroy", "destroy-all"), "Invalid execution mode")
-    storage(state, state["container"], "download", blob, "--file", str(path))
-    try:
-        verify_review(path, action, context, time.time())
-        reviewed = inspect(DEV, path, destroy)
-        fresh = saved_plan(DEV, path.with_suffix(".check"), destroy)
-        for field in ("resource_changes", "output_changes", "resource_drift", "variables"):
-            require(reviewed.get(field) == fresh.get(field), "Plan changed since planning. Replan.")
-        verify_review(path, action, context, time.time())
-        # Terraform also verifies the remote lineage and serial under its native lease.
-        tf(DEV, "apply", "-lock-timeout=2m", str(path))
-    finally:
-        storage(state, state["container"], "delete", blob)
-    if destroy:
-        require(not tf(DEV, "state", "list", capture=True).strip(), "Dev state still contains resources")
-        require(not group_exists(group, env["region"]), "Dev group still exists. Keeping backend.")
-        if action == "destroy-all":
-            print("Dev removed. Decommissioning the sandbox backend and both Terraform states.")
-            decommission(env, path.with_suffix(".check"))
-    else:
-        verify_platform(env)
-
-
-def verify_platform(env):
-    names = env["platform"]
-    group = names["resource_group"]
-    clusters = az("aks", "list", "-g", group)
-    registries = az("acr", "list", "-g", group)
-    require([c["name"] for c in clusters] == [names["cluster"]] and
-            [r["name"] for r in registries] == [names["registry"]], "Unexpected AKS or ACR inventory")
-    cluster = clusters[0]
-    require(cluster["powerState"]["code"] == "Running" and cluster["provisioningState"] == "Succeeded",
-            "AKS is not running successfully")
-    pools = cluster["agentPoolProfiles"]
-    size = env["capacity"]
-    require(len(pools) == 1 and pools[0]["vmSize"] == size["vm_size"]
-            and pools[0]["count"] == size["nodes"] and pools[0]["osDiskType"] == size["disk_type"]
-            and pools[0]["osDiskSizeGb"] == size["disk_gb"], "Unexpected node pool configuration")
-    registry = az("acr", "show", "-g", group, "-n", names["registry"])
-    require(registry.get("roleAssignmentMode") == "LegacyRegistryPermissions"
-            and not registry["adminUserEnabled"], "Check ACR permission mode")
-    grants = az("role", "assignment", "list", "--scope", registry["id"], "--fill-principal-name", "false")
-    principal = cluster["identityProfile"]["kubeletidentity"]["objectId"]
-    require(any(g["principalId"] == principal and g["roleDefinitionName"] == "AcrPull"
-                for g in grants), "Kubelet AcrPull missing")
-    tf(DEV, "plan", "-detailed-exitcode", "-lock-timeout=2m")
-    contracts = json.loads(tf(DEV, "output", "-json", "deployment_contract", capture=True))
-    folder = Path(os.environ["AGENT_TEMPDIRECTORY"]) / "contracts"
-    folder.mkdir()
-    require(set(contracts) == set(env["namespaces"]), "Unexpected contract inventory")
-    for ns, contract in contracts.items():
-        require(re.fullmatch("[a-z0-9-]+", ns) and contract == {
-            "cluster_name": names["cluster"], "resource_group": group,
-            "registry_login_server": registry["loginServer"], "namespace": ns, "region": env["region"]
-        }, "Unexpected deployment contract")
-        (folder / (ns + ".json")).write_text(json.dumps(contract, indent=2))
-
-
-def main(phase, action):
+def main(action):
     require(os.environ["BUILD_SOURCEBRANCH"] == "refs/heads/main" and
             os.environ["BUILD_REASON"] == "Manual", "Manual protected main runs only")
     env = config()
+    require(action in ("plan", "apply", "destroy"), "Unknown Terraform action")
     target = check_identity(az("account", "show"), env)
     os.environ.update(ARM_SUBSCRIPTION_ID=target["subscription_id"],
                       TF_VAR_subscription_id=target["subscription_id"],
                       TF_VAR_tenant_id=target["tenant_id"])
-    path = Path(os.environ["AGENT_TEMPDIRECTORY"]) / "review.tfplan"
-    try:
-        if phase == "bootstrap" and action == "destroy":
+    with tempfile.TemporaryDirectory(dir=os.environ["AGENT_TEMPDIRECTORY"]) as temp:
+        path = Path(temp) / "backend.tfplan"
+        if action == "destroy":
             decommission(env, path)
-        elif phase == "bootstrap":
-            bootstrap(env, path, apply=action == "apply")
         else:
-            execute(env, path, action, phase)
-    finally:
-        path.unlink(missing_ok=True)
-        path.with_suffix(".check").unlink(missing_ok=True)
+            bootstrap(env, path, apply=action == "apply")
 
 
 if __name__ == "__main__":

@@ -5,6 +5,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 from pathlib import Path
 from uuid import UUID
 
@@ -100,18 +101,45 @@ def group_exists(name, region):
     return present
 
 
-def run(existing_nodes=0):
+def check_dev_state(env, present):
+    group = env["platform"]["resource_group"]
+    require(group.casefold() != env["state"]["resource_group"].casefold(), "State and dev groups must differ")
+    raw = subprocess.check_output(["terraform", "state", "pull"], text=True)
+    resources = json.loads(raw)["resources"] if raw.strip() else []
+    ids = [item["attributes"]["id"].casefold() for resource in resources
+           if resource["mode"] == "managed" for item in resource["instances"]]
+    expected = f"/subscriptions/{env['azure']['subscription_id']}/resourceGroups/{group}".casefold()
+    require(not present or expected in ids, "Existing dev group without matching state. Check ownership.")
+    require(all(rid == expected or rid.startswith(expected + "/") for rid in ids),
+            "Dev state references resources outside the configured group")
+
+
+def run(action=None):
     env = config()
-    validate_network(env)
     check_identity(az("account", "show"), env)
     region = env["region"]
     names = env["platform"]
+    dev_present = group_exists(names["resource_group"], region)
+    if action:
+        check_dev_state(env, dev_present)
+    if action == "destroy":
+        print("Affected namespaces:", ", ".join(env["namespaces"]))
+        return
+
+    validate_network(env)
+    existing_nodes = 0
+    if dev_present:
+        for cluster in az("aks", "list", "-g", names["resource_group"]):
+            require(cluster["name"] == names["cluster"] and cluster["powerState"]["code"] == "Running",
+                    "Expected the configured AKS cluster to be running")
+            pools = cluster["agentPoolProfiles"]
+            if len(pools) == 1 and pools[0]["vmSize"] == env["capacity"]["vm_size"]:
+                existing_nodes = min(pools[0]["count"], env["capacity"]["nodes"])
     for provider in ("Storage", "Compute", "Network", "ManagedIdentity",
                      "ContainerRegistry", "ContainerService"):
         status = az("provider", "show", "-n", "Microsoft." + provider)
         require(status["registrationState"] == "Registered", f"Register Microsoft.{provider}")
     state_present = group_exists(env["state"]["resource_group"], region)
-    dev_present = group_exists(names["resource_group"], region)
     check_capacity(env, az("vm", "list-skus", "-l", region, "--size", env["capacity"]["vm_size"],
                            "--resource-type", "virtualMachines", "--all"),
                    az("vm", "list-usage", "-l", region), existing_nodes)
@@ -144,4 +172,4 @@ def run(existing_nodes=0):
 
 
 if __name__ == "__main__":
-    run()
+    run(*sys.argv[1:])
