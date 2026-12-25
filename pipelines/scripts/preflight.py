@@ -73,9 +73,26 @@ def check_capacity(env, skus, usage, existing_nodes=0):
         print(f"{name}: {quota['limit'] - quota['currentValue']} free, {required} required")
 
 
+def expected_identity():
+    targets = {}
+    errors = []
+    for field, key, variable in (("id", "EXPECTED_SUBSCRIPTION", "expectedSubscriptionId"),
+                                 ("tenantId", "EXPECTED_TENANT", "expectedTenantId")):
+        raw = os.environ.get(key, "")
+        if not raw.strip() or raw.startswith("$("):
+            errors.append(f"{variable} is missing or unresolved")
+        elif not re.fullmatch(r"[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}", raw) or not UUID(raw).int:
+            errors.append(f"{variable} must be a nonzero GUID without quotes or spaces")
+        else:
+            targets[field] = UUID(raw)
+    if errors:
+        raise ValueError(". ".join(errors) + ". Set both values in this Azure DevOps pipeline's Variables.")
+    return targets
+
+
 def check_identity(account):
-    for field, key in (("id", "EXPECTED_SUBSCRIPTION"), ("tenantId", "EXPECTED_TENANT")):
-        require(UUID(account[field]) == UUID(os.environ[key]), f"Unexpected Azure {field}")
+    for field, expected in expected_identity().items():
+        require(UUID(account[field]) == expected, f"Unexpected Azure {field}")
     require(account["state"] == "Enabled", "Subscription disabled")
 
 

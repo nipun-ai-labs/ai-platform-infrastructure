@@ -4,7 +4,18 @@ pool:
   vmImage: ubuntu-24.04
 
 stages:
+  - stage: Validate
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), eq(variables['Build.Reason'], 'Manual'))
+    jobs:
+      - job: CheckBootstrap
+        steps:
+          - checkout: self
+            persistCredentials: false
+          - template: templates/check-target.yml
+          - template: templates/validate.yml
+
   - stage: Bootstrap
+    dependsOn: Validate
     condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), eq(variables['Build.Reason'], 'Manual'))
     lockBehavior: sequential
     jobs:
@@ -26,7 +37,7 @@ stages:
                 - download: none
                 - checkout: self
                   persistCredentials: false
-                - template: templates/validate.yml
+                - template: templates/install-terraform.yml
                 - template: templates/federated.yml
                   parameters:
                     operation: bootstrap

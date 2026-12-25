@@ -45,6 +45,18 @@ class Readiness(unittest.TestCase):
         with self.assertRaises(ValueError):
             preflight.check_capacity(self.env, skus, usage)
 
+    def test_unresolved_pipeline_variables(self):
+        with patch.dict(os.environ, {"EXPECTED_SUBSCRIPTION": "$(expectedSubscriptionId)"}, clear=True):
+            with self.assertRaisesRegex(ValueError, "expectedSubscriptionId.*expectedTenantId"):
+                preflight.expected_identity()
+
+    def test_malformed_tenant_does_not_echo_input(self):
+        with patch.dict(os.environ, EXPECTED_TENANT="invalid-private-value",
+                        EXPECTED_SUBSCRIPTION="00000000-0000-0000-0000-000000000001"):
+            with self.assertRaisesRegex(ValueError, "expectedTenantId") as result:
+                preflight.expected_identity()
+            self.assertNotIn("invalid-private-value", str(result.exception))
+
     def test_wrong_subscription(self):
         tenant, sub = ("00000000-0000-0000-0000-00000000000" + n for n in "12")
         with patch.dict(os.environ, EXPECTED_TENANT=tenant, EXPECTED_SUBSCRIPTION=sub):
