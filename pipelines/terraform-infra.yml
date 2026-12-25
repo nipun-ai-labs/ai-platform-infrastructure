@@ -11,9 +11,6 @@ parameters:
     type: string
     default: none
 
-variables:
-  - template: templates/dev-variables.yml
-
 pool:
   vmImage: ubuntu-24.04
 
@@ -63,18 +60,13 @@ stages:
                       parameters:
                         operation: verify
                         action: verify
-                    - task: AzureCLI@2
-                      displayName: Verify nodes, service exposure and approved image pull
-                      inputs:
-                        azureSubscription: ${{ variables.devServiceConnection }}
-                        visibleAzLogin: false
-                        scriptType: bash
-                        scriptLocation: scriptPath
-                        scriptPath: pipelines/scripts/verify-pull.sh
-                      env:
-                        EXPECTED_TENANT: $(expectedTenantId)
-                        EXPECTED_SUBSCRIPTION: $(expectedSubscriptionId)
-                        SMOKE_IMAGE: $(approvedSmokeImage)
+                    - template: templates/azure-cli.yml
+                      parameters:
+                        stepName: verifyPull
+                        displayName: Verify nodes, service exposure and approved image pull
+                        script: bash pipelines/scripts/verify-pull.sh
+                        environment:
+                          SMOKE_IMAGE: $(approvedSmokeImage)
                     - publish: $(Agent.TempDirectory)/contracts
                       artifact: deployment-contracts
 

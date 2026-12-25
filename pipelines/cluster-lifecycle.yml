@@ -23,9 +23,6 @@ schedules:
       include: [main]
     always: true
 
-variables:
-  - template: templates/dev-variables.yml
-
 pool:
   vmImage: ubuntu-24.04
 

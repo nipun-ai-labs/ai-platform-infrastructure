@@ -1,5 +1,0 @@
-# Resolve the protected endpoint at template expansion, before job authorization.
-variables:
-  - name: devServiceConnection
-    value: sc-dev
-    readonly: true

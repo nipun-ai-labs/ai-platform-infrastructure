@@ -1,8 +1,5 @@
 trigger: none
 pr: none
-variables:
-  - template: templates/dev-variables.yml
-
 pool:
   vmImage: ubuntu-24.04
 

@@ -7,16 +7,14 @@ parameters:
     default: plan
     values: [plan, apply, destroy, verify]
 steps:
-  - task: AzureCLI@2
-    name: infra
-    displayName: Terraform ${{ parameters.operation }} (${{ parameters.action }})
-    inputs:
-      azureSubscription: ${{ variables.devServiceConnection }}
-      addSpnToEnvironment: true
-      visibleAzLogin: false
-      scriptType: bash
-      scriptLocation: inlineScript
-      inlineScript: |
+  - template: azure-cli.yml
+    parameters:
+      stepName: infra
+      ${{ if eq(parameters.operation, 'bootstrap') }}:
+        displayName: Terraform bootstrap (create or validate state storage)
+      ${{ else }}:
+        displayName: Terraform ${{ parameters.operation }} (${{ parameters.action }})
+      script: |
         set -euo pipefail
         umask 077
         export ARM_CLIENT_ID="$servicePrincipalId" ARM_TENANT_ID="$tenantId"
@@ -27,13 +25,11 @@ steps:
         export TF_VAR_subscription_id="$EXPECTED_SUBSCRIPTION" TF_VAR_tenant_id="$EXPECTED_TENANT"
         export TF_VAR_kubernetes_version="$AKS_VERSION" TF_IN_AUTOMATION=true TF_INPUT=false
         python3 -B pipelines/scripts/provision.py ${{ parameters.operation }} ${{ parameters.action }}
-    env:
-      SYSTEM_ACCESSTOKEN: $(System.AccessToken)
-      SYSTEM_OIDCREQUESTURI: $(System.OidcRequestUri)
-      EXPECTED_TENANT: $(expectedTenantId)
-      EXPECTED_SUBSCRIPTION: $(expectedSubscriptionId)
-      AKS_VERSION: $(aksVersion)
-      ${{ if eq(parameters.operation, 'execute') }}:
-        REVIEW_HASH: $(reviewHash)
-        REVIEW_TIME: $(reviewTime)
-        REVIEW_JOB: $(reviewJob)
+      environment:
+        SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+        SYSTEM_OIDCREQUESTURI: $(System.OidcRequestUri)
+        AKS_VERSION: $(aksVersion)
+        ${{ if eq(parameters.operation, 'execute') }}:
+          REVIEW_HASH: $(reviewHash)
+          REVIEW_TIME: $(reviewTime)
+          REVIEW_JOB: $(reviewJob)
