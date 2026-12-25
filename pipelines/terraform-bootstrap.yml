@@ -36,7 +36,25 @@ stages:
                 - checkout: self
                   persistCredentials: false
                 - template: templates/install-terraform.yml
-                - template: templates/federated.yml
-                  parameters:
-                    operation: bootstrap
-                    action: ${{ parameters.action }}
+                - task: AzureCLI@2
+                  name: infra
+                  displayName: Terraform bootstrap (${{ parameters.action }})
+                  inputs:
+                    azureSubscription: sc-dev
+                    visibleAzLogin: false
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    addSpnToEnvironment: true
+                    inlineScript: |
+                      set -euo pipefail
+                      umask 077
+                      export ARM_CLIENT_ID="$servicePrincipalId" ARM_TENANT_ID="$tenantId"
+                      export ARM_USE_OIDC=true ARM_USE_AZUREAD=true
+                      export ARM_OIDC_AZURE_SERVICE_CONNECTION_ID="${AZURESUBSCRIPTION_SERVICE_CONNECTION_ID:?}"
+                      export ARM_ADO_PIPELINE_SERVICE_CONNECTION_ID="$ARM_OIDC_AZURE_SERVICE_CONNECTION_ID"
+                      export TF_VAR_kubernetes_version="$AKS_VERSION" TF_IN_AUTOMATION=true TF_INPUT=false
+                      python3 -B pipelines/scripts/provision.py bootstrap ${{ parameters.action }}
+                  env:
+                    SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+                    SYSTEM_OIDCREQUESTURI: $(System.OidcRequestUri)
+                    AKS_VERSION: $(aksVersion)

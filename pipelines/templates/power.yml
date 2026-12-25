@@ -15,14 +15,20 @@ jobs:
             - checkout: self
               persistCredentials: false
             - template: install-terraform.yml
-            - template: azure-cli.yml
-              parameters:
-                stepName: power
-                displayName: Check and reconcile AKS power state
-                script: python3 -B pipelines/scripts/lifecycle.py
-                environment:
-                  REQUESTED_ACTION: ${{ parameters.action }}
-                  CRON_SLOT: $(Build.CronSchedule.DisplayName)
+            - task: AzureCLI@2
+              name: power
+              displayName: Check and reconcile AKS power state
+              retryCountOnTaskFailure: 1
+              timeoutInMinutes: 24
+              inputs:
+                azureSubscription: sc-dev
+                visibleAzLogin: false
+                scriptType: bash
+                scriptLocation: inlineScript
+                inlineScript: python3 -B pipelines/scripts/lifecycle.py
+              env:
+                REQUESTED_ACTION: ${{ parameters.action }}
+                CRON_SLOT: $(Build.CronSchedule.DisplayName)
             - bash: timeout 60s python3 -B pipelines/scripts/cost.py
               displayName: Report retained monthly costs in EUR
               condition: and(succeeded(), eq(variables['reportResidual'], 'yes'))

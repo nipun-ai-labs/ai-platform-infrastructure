@@ -4,7 +4,7 @@ Milestone 1 defines the dev infrastructure and credential-free Azure Pipelines v
 
 - [Milestone 2C – cluster start, stop and session expiry](docs/lifecycle.md)
 - [Requirements and milestones](REQUIREMENTS.md)
-- [Azure DevOps setup and backend recovery](docs/setup.md) — one federated `sc-dev` connection configured in [azure-cli.yml](pipelines/templates/azure-cli.yml)
+- [Azure DevOps setup and backend recovery](docs/setup.md) — one federated `sc-dev` connection for bootstrap, infrastructure and cluster lifecycle
 - [Architecture and validation evidence](docs/foundation.md)
 
 ## Bring down the sandbox
