@@ -50,7 +50,7 @@ Provision the following six application namespaces in the first platform release
 
 - Maintain one declarative entry per application under `kubernetes/tenants/`. Require owner, repository, namespace, deployment principal, runtime service account, image repository, identity bindings, allowed flows, quota and default limits. Validate duplicate names, missing limits, wildcard grants and references to unknown tenants in CI.
 - Generate each Namespace, ResourceQuota, LimitRange, role bindings, restricted Pod Security Admission labels and NetworkPolicies from reusable templates. Enforce CPU, memory, ephemeral storage and pod count budgets. Validate aggregate resource requests against allocatable capacity after system reservations and rollout overhead. Protect core system services from noisy workloads.
-- Give each repository a separate namespace-scoped deployment principal and Azure DevOps environment. Route privileged dev Azure operations through a protected platform workflow using the shared service connection. Restrict its pipeline to deploying, testing and rolling back workloads inside its namespace. Deny namespace creation, policy changes, RBAC administration, cluster lifecycle actions and access to other tenants. Enforce these restrictions across Azure and Kubernetes permissions.
+- Give each repository a separate namespace-scoped deployment principal and use the shared `dev` Azure DevOps environment. Route privileged dev Azure operations through a protected platform workflow using the shared service connection. Restrict its pipeline to deploying, testing and rolling back workloads inside its namespace. Deny namespace creation, policy changes, RBAC administration, cluster lifecycle actions and access to other tenants. Enforce these restrictions across Azure and Kubernetes permissions.
 - Separate runtime and deployment identities. Bind workload identity only to approved service accounts. Scope Key Vault secret access per application as needed. Prevent workloads selecting unauthorized service accounts. Keep secrets out of Terraform outputs, Git and logs.
 - Allow only approved registry repositories and immutable digests through admission policy. Require verified release provenance before deployment. Scope publish rights per repository where supported, otherwise use a protected publishing pipeline that enforces repository ownership. Never distribute shared registry write credentials.
 - Adding a seventh application must require only a reviewed tenant entry, permissions and its own application pipeline. Removing an entry must trigger a data retention review before deletion.
@@ -75,30 +75,30 @@ Each consumer supplies its own container image, probes, resource requests, confi
 
 ## 4. Azure DevOps delivery
 
-Store YAML under `pipelines/` with common steps in `pipelines/templates/`. Use one federated Azure Resource Manager service connection for dev across projects. Restrict its use to named protected pipelines. Separate deployment approvals by operation and keep the shared Azure identity out of application-controlled jobs. Document exact scopes, one-time role grants and environment checks. Keep deployment credentials unavailable to pull requests.
+Store YAML under `pipelines/` with common steps in `pipelines/templates/`. Use one federated Azure Resource Manager service connection for dev across projects. Restrict its use to named protected pipelines. Use a single `dev` environment without approval gates and keep the shared Azure identity out of application-controlled jobs. Document exact scopes, one-time role grants and environment checks. Keep deployment credentials unavailable to pull requests.
 
 | Pipeline | Trigger | Required behaviour |
 | --- | --- | --- |
 | ci-validation.yml | PR and main | Terraform fmt, offline backend initialization, validate, policy checks and rendered Kubernetes validation without Azure credentials |
-| terraform-bootstrap.yml | Manual | Create or validate state storage with separate authorization and recovery instructions |
-| terraform-infra.yml | Manual, default plan | Preflight, cost report, plan, approval, apply reviewed plan or separately approved destroy |
+| terraform-bootstrap.yml | Manual | Create or validate state storage with recovery instructions |
+| terraform-infra.yml | Manual, default plan | Preflight, cost report, plan and automatically execute the checked plan for an explicitly selected apply or destroy |
 | cluster-configuration.yml | Manual after provisioning or policy updates | Validate context, diff and apply namespaces and policies, test authorization and network isolation |
 | cluster-lifecycle.yml | Manual status/start/stop and scheduled stop | Verify power state, coordinate with deployments, report residual costs and failures |
 
-- Restrict privileged runs to reviewed main commits. Protect apply and destroy with separate Azure DevOps environment approvals outside YAML. Reject stale, altered or mismatched plans. Limit sensitive plan retention and access. Never publish raw state or credentials.
+- Restrict privileged runs to reviewed main commits. Use no manual approval checks in dev. Configure any future production approvals on the prod environment outside YAML. Reject stale, altered or mismatched plans. Limit sensitive plan retention and access. Never publish raw state or credentials.
 - Serialize conflicting operations across repositories using a common protected resource with an exclusive lock. Recheck state after acquiring the lock. A scheduled stop must defer during active releases, retry and alert if unsuccessful. Do not rely on Terraform locking alone for application coordination.
 - Block routine applies that would replace the cluster or delete the registry, namespaces or persistent data. Require a reviewed migration or explicit destructive workflow. Inventory affected applications and backups before teardown. Stop is the normal end-of-session action.
 
 ## 5. Personal cost controls
 
-Estimate EUR costs before provisioning using current Azure retail rates. Include worker compute, retained disks, networking, registry, state storage and any paid pipeline capacity. Show 20-hour, stopped and always-on scenarios. Flag unpriced items and require explicit review above €30 or when the estimate is incomplete. Budget notifications at 50%, 80% and 100% are alerts only.
+Estimate EUR costs before provisioning using current Azure retail rates. Include worker compute, retained disks, networking, registry, state storage and any paid pipeline capacity. Show 20-hour, stopped and always-on scenarios. Warn without blocking dev execution above €30 or when any item is unpriced. Budget notifications at 50%, 80% and 100% are alerts only.
 
 Schedule daily stop at 20:00 Europe/Amsterdam, including daylight-saving changes and days without commits. Test winter and summer schedules. Never start automatically. Provide an optional three-hour session expiry independent of the laptop and without holding a build agent open. Document ongoing charges after stop and confirm shutdown using Azure power state.
 
 ## 6. Implementation sequence and acceptance
 
 1. **Foundation** — Deliver `terraform/bootstrap/`, `terraform/modules/`, `terraform/environments/dev/`, example inputs, CI and a one-time Azure DevOps setup guide. Demonstrate credential-free PR checks.
-2. **Provisioning** — Deliver reviewed plan, cost breakdown, apply and lifecycle workflows. Verify exactly one CPU cluster and registry, working image pulls, and a second plan with no unintended changes.
+2. **Provisioning** — Deliver validated plan, cost breakdown, apply and lifecycle workflows. Verify exactly one CPU cluster and registry, working image pulls, and a second plan with no unintended changes.
 3. **Isolation** — Deliver `kubernetes/` policies and onboarding instructions. Prove an inference deployer can update its Deployment but cannot create namespaces, change quotas, read another namespace's secrets or stop AKS.
 4. **Integration** — Use the application pipeline to deploy approved CPU images and run its existing smoke test with an explicit AKS context. Verify a nonempty completion, no public endpoint and recovery after stop/start. Verify independent rollout and rollback in all six namespaces using disposable test workloads where application images are unavailable. Record test workload results separately from actual application releases.
    - Prove gateway-to-inference and meal-web-to-meal-api access works. Prove meal-web cannot call inference directly and evaluation cannot read meal data.

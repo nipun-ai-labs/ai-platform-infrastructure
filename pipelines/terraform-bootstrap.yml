@@ -18,17 +18,8 @@ stages:
     condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), eq(variables['Build.Reason'], 'Manual'))
     lockBehavior: sequential
     jobs:
-      - deployment: Authorize
-        environment: dev-bootstrap
-        strategy:
-          runOnce:
-            deploy:
-              steps:
-                - download: none
-                - bash: echo "Bootstrap approved"
       - deployment: PrepareState
-        dependsOn: Authorize
-        environment: dev-lock
+        environment: dev
         strategy:
           runOnce:
             deploy:

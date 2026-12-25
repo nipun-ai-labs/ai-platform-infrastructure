@@ -186,7 +186,7 @@ def execute(env, path, action, phase):
         reviewed = inspect(DEV, path, destroy)
         fresh = plan(path.with_suffix(".check"), destroy)
         for field in ("resource_changes", "output_changes", "resource_drift", "variables"):
-            require(reviewed.get(field) == fresh.get(field), "Plan changed after approval. Replan.")
+            require(reviewed.get(field) == fresh.get(field), "Plan changed since planning. Replan.")
         verify_review(path, action, context, time.time())
         # Terraform also verifies the remote lineage and serial under its native lease.
         tf(DEV, "apply", "-lock-timeout=2m", str(path))

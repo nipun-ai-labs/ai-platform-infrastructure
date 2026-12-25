@@ -71,7 +71,7 @@ class PlanSafety(unittest.TestCase):
                 patch.object(p, "storage") as storage, patch.object(p, "inspect", return_value=reviewed), \
                 patch.object(p, "verify_platform") as verify, patch.object(p, "tf") as tf, \
                 patch.object(p, "plan", side_effect=[dict(resource_changes=["drift"]), reviewed]):
-            with self.assertRaisesRegex(ValueError, "changed after approval"):
+            with self.assertRaisesRegex(ValueError, "changed since planning"):
                 p.execute(env, self.path, "apply", "execute")
             tf.assert_not_called()
             self.assertEqual(storage.call_args.args[2], "delete")

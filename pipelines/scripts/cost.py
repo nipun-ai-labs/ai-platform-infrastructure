@@ -107,7 +107,7 @@ def report(env, fetch=prices):
     limit = env["cost"]["threshold_eur"]
     review = bool(missing) or totals[1] > limit
     lines.extend(["", "Unpriced items", ""] + ["- " + item for item in missing])
-    lines.extend(["", f"20-hour threshold €{limit}. Explicit cost review required: {review}.",
+    lines.extend(["", f"20-hour threshold €{limit}. Cost warning: {review}.",
                   "Ephemeral OS disks have no separate charge. Networking and registry are modeled for the full month. "
                   "Usage, taxes and negotiated discounts may change actual charges."])
     return "\n".join(lines), review
@@ -119,4 +119,4 @@ if __name__ == "__main__":
     path.write_text(body, encoding="utf-8")
     print(f"##vso[task.uploadsummary]{path}")
     if review:
-        print("##vso[task.logissue type=warning]Explicit cost review required before provisioning.")
+        print("##vso[task.logissue type=warning]Estimate incomplete or above the 20-hour budget. Dev execution continues.")

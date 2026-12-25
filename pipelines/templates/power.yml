@@ -5,7 +5,7 @@ parameters:
 
 jobs:
   - deployment: ClusterPower
-    environment: dev-lock
+    environment: dev
     timeoutInMinutes: 55
     strategy:
       runOnce:

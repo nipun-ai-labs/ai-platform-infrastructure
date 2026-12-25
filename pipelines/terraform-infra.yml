@@ -47,7 +47,7 @@ stages:
         lockBehavior: sequential
         jobs:
           - deployment: Acceptance
-            environment: dev-lock
+            environment: dev
             strategy:
               runOnce:
                 deploy:
@@ -80,21 +80,8 @@ stages:
           reviewTime: $[ stageDependencies.Review.Prepare.outputs['infra.created'] ]
           reviewJob: $[ stageDependencies.Review.Prepare.outputs['infra.job'] ]
         jobs:
-          # Environment checks and the shared exclusive lock apply to the entire stage.
-          - deployment: Approval
-            ${{ if eq(parameters.action, 'destroy') }}:
-              environment: dev-destroy
-            ${{ else }}:
-              environment: dev-apply
-            strategy:
-              runOnce:
-                deploy:
-                  steps:
-                    - download: none
-                    - bash: echo "Approved review $(reviewHash)"
-          - deployment: ExecuteReviewedPlan
-            dependsOn: Approval
-            environment: dev-lock
+          - deployment: ExecutePlan
+            environment: dev
             timeoutInMinutes: 90
             strategy:
               runOnce:

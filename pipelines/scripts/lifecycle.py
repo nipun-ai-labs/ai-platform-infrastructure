@@ -1,4 +1,4 @@
-"""AKS lifecycle entry point. Mutations run only inside the protected dev-lock stage."""
+"""AKS lifecycle entry point. Mutations run only inside the protected dev stage."""
 import os
 import subprocess
 import tempfile
