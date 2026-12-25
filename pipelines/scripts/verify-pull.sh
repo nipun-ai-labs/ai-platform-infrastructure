@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs only with the separately scoped verification connection on a hosted agent.
+# Runs only with the protected dev connection on a hosted agent.
 set -euo pipefail
 umask 077
 export KUBECONFIG="$(mktemp)"
@@ -13,8 +13,9 @@ registry=$(jq -r '.platform.registry' <<< "$config")
 [[ "$namespace" =~ ^[a-z][a-z0-9-]+$ && "$namespace" != default && "$namespace" != kube-* ]]
 [[ "$SMOKE_IMAGE" =~ ^[a-z0-9]+\.azurecr\.io/platform/pull-check@sha256:[0-9a-f]{64}$ ]]
 [[ "${SMOKE_IMAGE%%.*}" == "$registry" ]]
-az account show -o json | jq -e --arg t "$EXPECTED_TENANT" --arg s "$EXPECTED_SUBSCRIPTION" \
-  '.tenantId == $t and .id == $s' >/dev/null
+az account show -o json | jq -e --argjson target "$config" \
+  '(.tenantId | ascii_downcase) == ($target.azure.tenant_id | ascii_downcase) and
+   (.id | ascii_downcase) == ($target.azure.subscription_id | ascii_downcase)' >/dev/null
 az aks get-credentials -g "$rg" -n "$cluster" --file "$KUBECONFIG" --overwrite-existing --format exec
 kubelogin convert-kubeconfig -l azurecli
 export KUBECTL_CONTEXT="$cluster"

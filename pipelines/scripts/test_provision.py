@@ -12,8 +12,8 @@ class PlanSafety(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.path = Path(temp.name) / "review.tfplan"
         self.path.write_bytes(b"synthetic plan")
-        self.ctx = dict(BUILD_SOURCEVERSION="abc", BUILD_BUILDID="12", EXPECTED_SUBSCRIPTION="sub",
-                        EXPECTED_TENANT="tenant", AKS_VERSION="1.34.0", REVIEW_JOB="job", REVIEW_TIME="100")
+        self.ctx = dict(BUILD_SOURCEVERSION="abc", BUILD_BUILDID="12", TF_VAR_subscription_id="sub",
+                        TF_VAR_tenant_id="tenant", AKS_VERSION="1.34.0", REVIEW_JOB="job", REVIEW_TIME="100")
         self.ctx["REVIEW_HASH"] = p.fingerprint(self.path, "apply", 100, "job", self.ctx)
 
     def test_exact_plan(self):

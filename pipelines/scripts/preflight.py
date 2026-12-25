@@ -73,27 +73,22 @@ def check_capacity(env, skus, usage, existing_nodes=0):
         print(f"{name}: {quota['limit'] - quota['currentValue']} free, {required} required")
 
 
-def expected_identity():
-    targets = {}
-    errors = []
-    for field, key, variable in (("id", "EXPECTED_SUBSCRIPTION", "expectedSubscriptionId"),
-                                 ("tenantId", "EXPECTED_TENANT", "expectedTenantId")):
-        raw = os.environ.get(key, "")
-        if not raw.strip() or raw.startswith("$("):
-            errors.append(f"{variable} is missing or unresolved")
-        elif not re.fullmatch(r"[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}", raw) or not UUID(raw).int:
-            errors.append(f"{variable} must be a nonzero GUID without quotes or spaces")
-        else:
-            targets[field] = UUID(raw)
-    if errors:
-        raise ValueError(". ".join(errors) + ". Set both values in this Azure DevOps pipeline's Variables.")
-    return targets
+def expected_identity(env):
+    target = env.get("azure", {})
+    for key in ("subscription_id", "tenant_id"):
+        value = target.get(key)
+        require(isinstance(value, str) and
+                re.fullmatch(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}", value, re.I) and UUID(value).int,
+                f"Set azure.{key} to a nonzero GUID in terraform/environments/dev/variables.yml")
+    return target
 
 
-def check_identity(account):
-    for field, expected in expected_identity().items():
-        require(UUID(account[field]) == expected, f"Unexpected Azure {field}")
+def check_identity(account, env):
+    target = expected_identity(env)
+    require(UUID(account["id"]) == UUID(target["subscription_id"]), "Unexpected Azure subscription")
+    require(UUID(account["tenantId"]) == UUID(target["tenant_id"]), "Unexpected Azure tenant")
     require(account["state"] == "Enabled", "Subscription disabled")
+    return target
 
 
 def group_exists(name, region):
@@ -108,7 +103,7 @@ def group_exists(name, region):
 def run(existing_nodes=0):
     env = config()
     validate_network(env)
-    check_identity(az("account", "show"))
+    check_identity(az("account", "show"), env)
     region = env["region"]
     names = env["platform"]
     for provider in ("Storage", "Compute", "Network", "ManagedIdentity",

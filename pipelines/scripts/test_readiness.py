@@ -45,23 +45,26 @@ class Readiness(unittest.TestCase):
         with self.assertRaises(ValueError):
             preflight.check_capacity(self.env, skus, usage)
 
-    def test_unresolved_pipeline_variables(self):
-        with patch.dict(os.environ, {"EXPECTED_SUBSCRIPTION": "$(expectedSubscriptionId)"}, clear=True):
-            with self.assertRaisesRegex(ValueError, "expectedSubscriptionId.*expectedTenantId"):
-                preflight.expected_identity()
+    def test_dev_target_without_pipeline_variables(self):
+        target = self.env["azure"]
+        with patch.dict(os.environ, {}, clear=True):
+            preflight.check_identity(dict(tenantId=target["tenant_id"], id=target["subscription_id"],
+                                          state="Enabled"), self.env)
 
-    def test_malformed_tenant_does_not_echo_input(self):
-        with patch.dict(os.environ, EXPECTED_TENANT="invalid-private-value",
-                        EXPECTED_SUBSCRIPTION="00000000-0000-0000-0000-000000000001"):
-            with self.assertRaisesRegex(ValueError, "expectedTenantId") as result:
-                preflight.expected_identity()
-            self.assertNotIn("invalid-private-value", str(result.exception))
+    def test_invalid_target(self):
+        for key in ("subscription_id", "tenant_id"):
+            for bad in (None, "bad", "00000000-0000-0000-0000-000000000000"):
+                target = dict(self.env["azure"], **{key: bad})
+                with self.subTest(key=key, bad=bad), self.assertRaisesRegex(ValueError, key):
+                    preflight.expected_identity({"azure": target})
 
-    def test_wrong_subscription(self):
-        tenant, sub = ("00000000-0000-0000-0000-00000000000" + n for n in "12")
-        with patch.dict(os.environ, EXPECTED_TENANT=tenant, EXPECTED_SUBSCRIPTION=sub):
-            with self.assertRaises(ValueError):
-                preflight.check_identity(dict(tenantId=tenant, id=tenant, state="Enabled"))
+    def test_wrong_azure_account(self):
+        target = self.env["azure"]
+        account = dict(tenantId=target["tenant_id"], id=target["subscription_id"], state="Enabled")
+        for field in ("id", "tenantId"):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                preflight.check_identity(dict(account, **{field: "00000000-0000-0000-0000-000000000000"}),
+                                         self.env)
 
     def test_price_selection(self):
         row = dict(currencyCode="EUR", type="Consumption", unitOfMeasure="1 Hour",
@@ -84,7 +87,7 @@ class Readiness(unittest.TestCase):
         self.assertIn("Linux nodes (TimeoutError)", body)
 
     def test_preflight_before_bootstrap(self):
-        tenant, sub = ("00000000-0000-0000-0000-00000000000" + n for n in "12")
+        tenant, sub = self.env["azure"]["tenant_id"], self.env["azure"]["subscription_id"]
         family = "standardDDSv4Family"
         responses = {
             ("account", "show"): dict(tenantId=tenant, id=sub, state="Enabled"),
@@ -102,8 +105,7 @@ class Readiness(unittest.TestCase):
         def fake(*args):
             return responses[args[:3] if args[0] == "storage" else args[:2]]
 
-        with patch.dict(os.environ, EXPECTED_TENANT=tenant, EXPECTED_SUBSCRIPTION=sub,
-                        AKS_VERSION="1.34.0"), patch.object(preflight, "az", fake):
+        with patch.dict(os.environ, AKS_VERSION="1.34.0"), patch.object(preflight, "az", fake):
             preflight.run()
             responses[("acr", "check-name")]["nameAvailable"] = False
             with self.assertRaisesRegex(ValueError, "Registry name unavailable"):

@@ -27,6 +27,4 @@ steps:
       scriptLocation: inlineScript
       inlineScript: ${{ parameters.script }}
     env:
-      EXPECTED_TENANT: $(expectedTenantId)
-      EXPECTED_SUBSCRIPTION: $(expectedSubscriptionId)
       ${{ insert }}: ${{ parameters.environment }}

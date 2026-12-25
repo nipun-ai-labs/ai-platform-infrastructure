@@ -100,8 +100,9 @@ def main():
         return
     print("Stopping affects every tenant. ACR, IPv4, networking and blob storage can still incur "
           "charges. See the latest cost-report stopped column.")
-    check_identity(az("account", "show"))
-    reconcile(config(), action, os.environ["BUILD_BUILDID"])
+    env = config()
+    check_identity(az("account", "show"), env)
+    reconcile(env, action, os.environ["BUILD_BUILDID"])
     if action != "start":
         print("##vso[task.setvariable variable=reportResidual]yes")
 

@@ -14,7 +14,6 @@ jobs:
             - download: none
             - checkout: self
               persistCredentials: false
-            - template: check-target.yml
             - template: install-terraform.yml
             - template: azure-cli.yml
               parameters:

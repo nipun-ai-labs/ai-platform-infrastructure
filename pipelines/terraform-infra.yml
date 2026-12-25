@@ -23,7 +23,6 @@ stages:
         steps:
           - checkout: self
             persistCredentials: false
-          - template: templates/check-target.yml
           - template: templates/validate.yml
           - bash: python3 -B pipelines/scripts/cost.py
             displayName: Estimate monthly EUR retail costs

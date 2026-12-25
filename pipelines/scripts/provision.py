@@ -101,8 +101,8 @@ def bootstrap(env, path):
 
 
 def fingerprint(path, action, created, job, context):
-    fields = ("BUILD_SOURCEVERSION", "BUILD_BUILDID", "EXPECTED_SUBSCRIPTION",
-              "EXPECTED_TENANT", "AKS_VERSION")
+    fields = ("BUILD_SOURCEVERSION", "BUILD_BUILDID", "TF_VAR_subscription_id",
+              "TF_VAR_tenant_id", "AKS_VERSION")
     meta = [action, created, job, *(context[k] for k in fields)]
     return hashlib.sha256(json.dumps(meta).encode() + path.read_bytes()).hexdigest()
 
@@ -236,8 +236,11 @@ def verify_platform(env):
 def main(phase, action):
     require(os.environ["BUILD_SOURCEBRANCH"] == "refs/heads/main" and
             os.environ["BUILD_REASON"] == "Manual", "Manual protected main runs only")
-    check_identity(az("account", "show"))
     env = config()
+    target = check_identity(az("account", "show"), env)
+    os.environ.update(ARM_SUBSCRIPTION_ID=target["subscription_id"],
+                      TF_VAR_subscription_id=target["subscription_id"],
+                      TF_VAR_tenant_id=target["tenant_id"])
     path = Path(os.environ["AGENT_TEMPDIRECTORY"]) / "review.tfplan"
     try:
         if phase == "bootstrap":
