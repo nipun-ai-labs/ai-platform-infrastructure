@@ -42,6 +42,7 @@ function terraform {
             $cfg | ConvertTo-Json -Compress | ConvertTo-Json
         }
         init { if ($args -contains '-migrate-state') { $script:migrated = $true } }
+        validate { }
         plan { }
         state { '{"resources":[]}' }
         show {
@@ -77,6 +78,9 @@ class Bootstrap(unittest.TestCase):
             result = subprocess.run(["pwsh", "-NoProfile", "-File", "step.ps1"], cwd=root,
                                     text=True, capture_output=True)
             calls = (root / "calls").read_text()
+            if " plan " in calls:
+                self.assertLess(calls.index(" init "), calls.index(" validate"))
+                self.assertLess(calls.index(" validate"), calls.index(" plan "))
             if error:
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(error, result.stderr)

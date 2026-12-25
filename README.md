@@ -15,6 +15,8 @@ For a short break, use **stop** in platform-cluster-lifecycle. Retained resource
 
 Edit [dev variables](terraform/environments/dev/variables.yml) to configure Azure resource names and backend settings for both Terraform roots. See the setup guide for backend generation.
 
+CI checks formatting and runs the Python and Terraform tests. Bootstrap and infrastructure deployments run `terraform validate` after initializing their respective roots. Infrastructure also runs Azure preflight checks.
+
 From a clean checkout with Python 3.11+, Terraform 1.14.6 on PATH and PowerShell 7.3 or later, run the same checks as CI.
 
 ```powershell

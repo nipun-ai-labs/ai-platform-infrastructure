@@ -1,4 +1,0 @@
-steps:
-  - template: install-terraform.yml
-  - pwsh: ./pipelines/validate.ps1
-    displayName: Validate Terraform and run mock policy tests

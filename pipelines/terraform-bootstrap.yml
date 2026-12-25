@@ -23,7 +23,7 @@ jobs:
             - download: none
             - checkout: self
               persistCredentials: false
-            - template: templates/validate.yml
+            - template: templates/install-terraform.yml
             - template: templates/bootstrap.yml
               parameters:
                 action: ${{ parameters.action }}

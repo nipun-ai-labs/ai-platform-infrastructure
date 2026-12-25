@@ -28,7 +28,7 @@ jobs:
             - download: none
             - checkout: self
               persistCredentials: false
-            - template: templates/validate.yml
+            - template: templates/install-terraform.yml
             - ${{ if ne(parameters.action, 'destroy') }}:
                 - bash: python3 -B pipelines/scripts/cost.py
                   displayName: Estimate monthly EUR retail costs
@@ -59,6 +59,7 @@ jobs:
                   pwsh -NoProfile -File terraform/Write-BackendConfig.ps1 -Target dev
                   cd terraform/environments/dev
                   terraform init -lockfile=readonly -backend-config=dev.tfbackend
+                  terraform validate
                   python3 -B "$BUILD_SOURCESDIRECTORY/pipelines/scripts/preflight.py" "$action"
 
                   case "$action" in

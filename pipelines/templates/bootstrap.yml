@@ -51,6 +51,7 @@ steps:
             if ($available -ne 'true') { throw 'Storage account name unavailable' }
         }
         terraform $root init -lockfile=readonly
+        terraform $root validate
         if ($action -eq 'plan') {
             terraform $root plan -lock-timeout=2m
             return

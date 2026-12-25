@@ -11,4 +11,6 @@ pool:
 steps:
   - checkout: self
     persistCredentials: false
-  - template: templates/validate.yml
+  - template: templates/install-terraform.yml
+  - pwsh: ./pipelines/validate.ps1
+    displayName: Check formatting, validate Terraform and run Python and Terraform tests
