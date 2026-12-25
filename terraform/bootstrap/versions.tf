@@ -15,13 +15,3 @@ provider "azurerm" {
   resource_provider_registrations = "none"
   storage_use_azuread             = true
 }
-
-variable "subscription_id" {
-  type     = string
-  nullable = false
-}
-
-variable "tenant_id" {
-  type     = string
-  nullable = false
-}

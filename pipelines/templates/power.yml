@@ -1,0 +1,40 @@
+parameters:
+  - name: action
+    type: string
+    values: [status, start, stop, expire]
+
+jobs:
+  - deployment: ClusterPower
+    environment: dev-lock
+    timeoutInMinutes: 55
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+            - download: none
+            - checkout: self
+              persistCredentials: false
+            - template: install-terraform.yml
+            - task: AzureCLI@2
+              displayName: Check and reconcile AKS power state
+              retryCountOnTaskFailure: 1
+              timeoutInMinutes: 24
+              inputs:
+                azureSubscription: sc-power
+                visibleAzLogin: false
+                scriptType: bash
+                scriptLocation: inlineScript
+                inlineScript: python3 -B pipelines/scripts/lifecycle.py
+              env:
+                EXPECTED_TENANT: $(expectedTenantId)
+                EXPECTED_SUBSCRIPTION: $(expectedSubscriptionId)
+                REQUESTED_ACTION: ${{ parameters.action }}
+                CRON_SLOT: $(Build.CronSchedule.DisplayName)
+            - bash: timeout 60s python3 -B pipelines/scripts/cost.py
+              displayName: Report retained monthly costs in EUR
+              condition: and(succeeded(), eq(variables['reportResidual'], 'yes'))
+              continueOnError: true
+            - bash: |
+                echo '##vso[task.logissue type=error]AKS lifecycle failed. Check Azure power state and retry the requested operation. Compute may still be billed.'
+              condition: failed()
+              displayName: Flag lifecycle failure

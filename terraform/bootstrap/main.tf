@@ -1,21 +1,18 @@
-variable "state_account" {
-  type = string
-  validation {
-    condition     = can(regex("^[a-z0-9]{3,24}$", var.state_account))
-    error_message = "Use 3 to 24 lowercase letters or digits."
-  }
+locals {
+  env   = yamldecode(file("${path.module}/../environments/dev/variables.yml"))
+  state = local.env.state
 }
 
 resource "azurerm_resource_group" "state" {
-  name     = "rg-ai-labs-tfstate"
-  location = "westeurope"
+  name     = local.state.resource_group
+  location = local.env.region
   lifecycle {
     prevent_destroy = true
   }
 }
 
 resource "azurerm_storage_account" "state" {
-  name                            = var.state_account
+  name                            = local.state.account
   resource_group_name             = azurerm_resource_group.state.name
   location                        = azurerm_resource_group.state.location
   account_tier                    = "Standard"
@@ -40,7 +37,7 @@ resource "azurerm_storage_account" "state" {
 }
 
 resource "azurerm_storage_container" "state" {
-  name                  = "tfstate"
+  name                  = local.state.container
   storage_account_id    = azurerm_storage_account.state.id
   container_access_type = "private"
   lifecycle {
@@ -49,10 +46,51 @@ resource "azurerm_storage_container" "state" {
 }
 
 resource "azurerm_storage_container" "bootstrap" {
-  name                  = "bootstrap"
+  name                  = local.state.bootstrap_container
   storage_account_id    = azurerm_storage_account.state.id
   container_access_type = "private"
   lifecycle {
     prevent_destroy = true
+  }
+}
+
+# Keep abandoned reviews separate from state retention.
+resource "azurerm_storage_management_policy" "plans" {
+  storage_account_id = azurerm_storage_account.state.id
+  rule {
+    name    = "expire-reviewed-plans"
+    enabled = true
+    filters {
+      prefix_match = ["${azurerm_storage_container.state.name}/plans/"]
+      blob_types   = ["blockBlob"]
+    }
+    actions {
+      base_blob {
+        delete_after_days_since_modification_greater_than = 1
+      }
+      version {
+        delete_after_days_since_creation = 1
+      }
+    }
+  }
+  lifecycle {
+    precondition {
+      condition     = !startswith(local.state.key, "plans/")
+      error_message = "The plans/ prefix is reserved for expiring binary plans."
+    }
+  }
+}
+
+resource "azurerm_storage_container" "sessions" {
+  name                  = local.state.session_container
+  storage_account_id    = azurerm_storage_account.state.id
+  container_access_type = "private"
+
+  lifecycle {
+    prevent_destroy = true
+    precondition {
+      condition     = !contains([local.state.container, local.state.bootstrap_container], local.state.session_container)
+      error_message = "Use a separate session container outside both Terraform state containers."
+    }
   }
 }

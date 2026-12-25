@@ -1,0 +1,38 @@
+region: westeurope
+state:
+  resource_group: rg-ai-labs-tfstate
+  account: stnipunailabstfdev01
+  container: tfstate
+  key: platform/dev.tfstate
+  bootstrap_container: bootstrap
+  session_container: cluster-sessions
+  bootstrap_key: bootstrap.tfstate
+platform:
+  resource_group: rg-ai-labs-dev
+  cluster: aks-ai-labs-dev
+  registry: acrnipunailabsdev
+  network: vnet-ai-labs-dev
+  subnet: snet-aks
+  control_identity: id-aks-ai-labs-dev
+  kubelet_identity: id-kubelet-ai-labs-dev
+  node_pool: system
+verification_namespace: platform-verification
+namespaces: [inference, gateway, agents, evaluation, meal-api, meal-web]
+
+capacity:
+  vm_size: Standard_D4ds_v4
+  nodes: 2
+  surge: 1
+  disk_type: Ephemeral
+  disk_gb: 128
+network:
+  vnet: 10.40.0.0/16
+  subnet: 10.40.0.0/24
+  services: 10.41.0.0/16
+  dns: 10.41.0.10
+  pods: 10.42.0.0/16
+  connected_ranges: []
+cost:
+  threshold_eur: 30
+  state_gb: 1
+  pipeline_monthly_eur: null

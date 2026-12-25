@@ -1,0 +1,58 @@
+trigger: none
+pr: none
+
+parameters:
+  - name: action
+    type: string
+    default: status
+    values: [status, start, stop]
+  - name: expireAfterThreeHours
+    type: boolean
+    default: false
+
+# Azure Pipelines cron is UTC. The script selects the Amsterdam 20:00 slot.
+schedules:
+  - cron: '0 18 * * *'
+    displayName: Amsterdam-18UTC
+    branches:
+      include: [main]
+    always: true
+  - cron: '0 19 * * *'
+    displayName: Amsterdam-19UTC
+    branches:
+      include: [main]
+    always: true
+
+pool:
+  vmImage: ubuntu-24.04
+
+stages:
+  - stage: Power
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), in(variables['Build.Reason'], 'Manual', 'Schedule'))
+    lockBehavior: sequential
+    jobs:
+      - template: templates/power.yml
+        parameters:
+          action: ${{ parameters.action }}
+
+  - ${{ if and(eq(parameters.action, 'start'), eq(parameters.expireAfterThreeHours, true)) }}:
+      - stage: Session
+        dependsOn: Power
+        condition: and(succeeded(), eq(variables['Build.Reason'], 'Manual'))
+        jobs:
+          - job: WaitForExpiry
+            pool: server
+            timeoutInMinutes: 190
+            steps:
+              - task: Delay@1
+                inputs:
+                  delayForMinutes: '180'
+
+      - stage: Expire
+        dependsOn: Session
+        condition: and(succeeded(), eq(variables['Build.Reason'], 'Manual'), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+        lockBehavior: sequential
+        jobs:
+          - template: templates/power.yml
+            parameters:
+              action: expire

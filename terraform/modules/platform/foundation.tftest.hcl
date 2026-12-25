@@ -4,15 +4,29 @@ run "shared_cpu_platform" {
   command = plan
   variables {
     tenant_id          = "00000000-0000-0000-0000-000000000000"
-    registry_name      = "acrnipunailabsdev"
+    names              = yamldecode(file("../../environments/dev/variables.yml")).platform
+    capacity           = yamldecode(file("../../environments/dev/variables.yml")).capacity
+    network            = yamldecode(file("../../environments/dev/variables.yml")).network
+    region             = yamldecode(file("../../environments/dev/variables.yml")).region
     kubernetes_version = "1.34.0"
   }
 
   assert {
     condition = (
+      azurerm_resource_group.dev.name == var.names.resource_group &&
+      azurerm_resource_group.dev.location == var.region &&
+      azurerm_kubernetes_cluster.dev.resource_group_name == azurerm_resource_group.dev.name &&
+      azurerm_container_registry.dev.resource_group_name == azurerm_resource_group.dev.name
+    )
+    error_message = "AKS and ACR must use the Terraform-managed dev group."
+  }
+  assert {
+    condition = (
       azurerm_kubernetes_cluster.dev.sku_tier == "Free" &&
       azurerm_kubernetes_cluster.dev.default_node_pool[0].node_count == 2 &&
-      azurerm_kubernetes_cluster.dev.default_node_pool[0].vm_size == "Standard_D4s_v5" &&
+      azurerm_kubernetes_cluster.dev.default_node_pool[0].vm_size == "Standard_D4ds_v4" &&
+      azurerm_kubernetes_cluster.dev.default_node_pool[0].os_disk_type == "Ephemeral" &&
+      azurerm_kubernetes_cluster.dev.default_node_pool[0].os_disk_size_gb == 128 &&
       azurerm_kubernetes_cluster.dev.default_node_pool[0].upgrade_settings[0].max_surge == "1" &&
       !azurerm_kubernetes_cluster.dev.default_node_pool[0].only_critical_addons_enabled
     )

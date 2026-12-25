@@ -1,0 +1,118 @@
+trigger: none
+pr: none
+
+parameters:
+  - name: action
+    type: string
+    default: plan
+    values: [plan, apply, destroy, verify]
+  - name: inventoryReference
+    displayName: Reviewed application and backup inventory URL (required for destroy)
+    type: string
+    default: none
+
+pool:
+  vmImage: ubuntu-24.04
+
+stages:
+  - stage: Review
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), eq(variables['Build.Reason'], 'Manual'))
+    jobs:
+      - job: Prepare
+        timeoutInMinutes: 30
+        steps:
+          - checkout: self
+            persistCredentials: false
+          - template: templates/validate.yml
+          - bash: python3 -B pipelines/scripts/cost.py
+            displayName: Estimate monthly EUR retail costs
+          - publish: $(Agent.TempDirectory)/cost.md
+            artifact: cost-report
+          - ${{ if eq(parameters.action, 'destroy') }}:
+              - bash: |
+                  set -eu
+                  [[ "$REFERENCE" =~ ^https://[^[:space:]]+$ ]] || exit 1
+                  echo "Review application and backup inventory at $REFERENCE"
+                env:
+                  REFERENCE: ${{ parameters.inventoryReference }}
+          - ${{ if ne(parameters.action, 'verify') }}:
+              - template: templates/federated.yml
+                parameters:
+                  action: ${{ parameters.action }}
+                  operation: plan
+
+  - ${{ if eq(parameters.action, 'verify') }}:
+      - stage: Verify
+        dependsOn: Review
+        lockBehavior: sequential
+        jobs:
+          - deployment: Acceptance
+            environment: dev-lock
+            strategy:
+              runOnce:
+                deploy:
+                  steps:
+                    - download: none
+                    - checkout: self
+                      persistCredentials: false
+                    - template: templates/install-terraform.yml
+                    - template: templates/federated.yml
+                      parameters:
+                        operation: verify
+                        action: verify
+                    - task: AzureCLI@2
+                      displayName: Verify nodes, service exposure and approved image pull
+                      inputs:
+                        azureSubscription: sc-verify
+                        visibleAzLogin: false
+                        scriptType: bash
+                        scriptLocation: scriptPath
+                        scriptPath: pipelines/scripts/verify-pull.sh
+                      env:
+                        EXPECTED_TENANT: $(expectedTenantId)
+                        EXPECTED_SUBSCRIPTION: $(expectedSubscriptionId)
+                        SMOKE_IMAGE: $(approvedSmokeImage)
+                    - publish: $(Agent.TempDirectory)/contracts
+                      artifact: deployment-contracts
+
+  - ${{ if in(parameters.action, 'apply', 'destroy') }}:
+      - stage: Execute
+        dependsOn: Review
+        condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), eq(variables['Build.Reason'], 'Manual'))
+        lockBehavior: sequential
+        variables:
+          reviewHash: $[ stageDependencies.Review.Prepare.outputs['infra.hash'] ]
+          reviewTime: $[ stageDependencies.Review.Prepare.outputs['infra.created'] ]
+          reviewJob: $[ stageDependencies.Review.Prepare.outputs['infra.job'] ]
+        jobs:
+          # Environment checks and the shared exclusive lock apply to the entire stage.
+          - deployment: Approval
+            ${{ if eq(parameters.action, 'destroy') }}:
+              environment: dev-destroy
+            ${{ else }}:
+              environment: dev-apply
+            strategy:
+              runOnce:
+                deploy:
+                  steps:
+                    - download: none
+                    - bash: echo "Approved review $(reviewHash)"
+          - deployment: ExecuteReviewedPlan
+            dependsOn: Approval
+            environment: dev-lock
+            timeoutInMinutes: 90
+            strategy:
+              runOnce:
+                deploy:
+                  steps:
+                    - download: none
+                    - checkout: self
+                      persistCredentials: false
+                    - template: templates/install-terraform.yml
+                    - template: templates/federated.yml
+                      parameters:
+                        operation: execute
+                        action: ${{ parameters.action }}
+                    - ${{ if eq(parameters.action, 'apply') }}:
+                        - publish: $(Agent.TempDirectory)/contracts
+                          artifact: deployment-contracts

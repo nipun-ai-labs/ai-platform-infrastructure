@@ -1,0 +1,42 @@
+parameters:
+  - name: operation
+    type: string
+    values: [bootstrap, plan, execute, verify]
+  - name: action
+    type: string
+    default: plan
+    values: [plan, apply, destroy, verify]
+steps:
+  - task: AzureCLI@2
+    name: infra
+    displayName: Terraform ${{ parameters.operation }} (${{ parameters.action }})
+    inputs:
+      ${{ if eq(parameters.operation, 'bootstrap') }}:
+        azureSubscription: sc-bootstrap
+      ${{ else }}:
+        azureSubscription: sc-infra
+      addSpnToEnvironment: true
+      visibleAzLogin: false
+      scriptType: bash
+      scriptLocation: inlineScript
+      inlineScript: |
+        set -euo pipefail
+        umask 077
+        export ARM_CLIENT_ID="$servicePrincipalId" ARM_TENANT_ID="$tenantId"
+        export ARM_SUBSCRIPTION_ID="$EXPECTED_SUBSCRIPTION"
+        export ARM_USE_OIDC=true ARM_USE_AZUREAD=true
+        export ARM_OIDC_AZURE_SERVICE_CONNECTION_ID="${AZURESUBSCRIPTION_SERVICE_CONNECTION_ID:?}"
+        export ARM_ADO_PIPELINE_SERVICE_CONNECTION_ID="$ARM_OIDC_AZURE_SERVICE_CONNECTION_ID"
+        export TF_VAR_subscription_id="$EXPECTED_SUBSCRIPTION" TF_VAR_tenant_id="$EXPECTED_TENANT"
+        export TF_VAR_kubernetes_version="$AKS_VERSION" TF_IN_AUTOMATION=true TF_INPUT=false
+        python3 -B pipelines/scripts/provision.py ${{ parameters.operation }} ${{ parameters.action }}
+    env:
+      SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+      SYSTEM_OIDCREQUESTURI: $(System.OidcRequestUri)
+      EXPECTED_TENANT: $(expectedTenantId)
+      EXPECTED_SUBSCRIPTION: $(expectedSubscriptionId)
+      AKS_VERSION: $(aksVersion)
+      ${{ if eq(parameters.operation, 'execute') }}:
+        REVIEW_HASH: $(reviewHash)
+        REVIEW_TIME: $(reviewTime)
+        REVIEW_JOB: $(reviewJob)

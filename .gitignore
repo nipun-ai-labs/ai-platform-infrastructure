@@ -12,3 +12,5 @@ crash*.log
 override.tf
 *_override.tf
 backend.generated.tf
+__pycache__/
+.pytest_cache/

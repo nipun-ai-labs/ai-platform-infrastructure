@@ -1,12 +1,6 @@
 steps:
-  - bash: |
-      set -euo pipefail
-      cd "$(Agent.TempDirectory)"
-      curl --fail --silent --show-error --location --retry 3 \
-        https://releases.hashicorp.com/terraform/1.14.6/terraform_1.14.6_linux_amd64.zip -o terraform.zip
-      echo '364c6ee08b0cb8fcbb28a115aacb2aa48e88abc56c149170bd65c2f75d98ea8d  terraform.zip' | sha256sum -c -
-      unzip -q terraform.zip -d tfbin
-      echo "##vso[task.prependpath]$(Agent.TempDirectory)/tfbin"
-    displayName: Verify and install Terraform 1.14.6
+  - template: install-terraform.yml
   - pwsh: ./pipelines/validate.ps1
     displayName: Validate Terraform and run mock policy tests
+  - bash: bash -n pipelines/scripts/verify-pull.sh
+    displayName: Check verification script syntax

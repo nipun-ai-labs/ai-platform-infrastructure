@@ -1,0 +1,32 @@
+trigger: none
+pr: none
+pool:
+  vmImage: ubuntu-24.04
+
+stages:
+  - stage: Bootstrap
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), eq(variables['Build.Reason'], 'Manual'))
+    lockBehavior: sequential
+    jobs:
+      - deployment: Authorize
+        environment: dev-bootstrap
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - download: none
+                - bash: echo "Bootstrap approved"
+      - deployment: PrepareState
+        dependsOn: Authorize
+        environment: dev-lock
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - download: none
+                - checkout: self
+                  persistCredentials: false
+                - template: templates/validate.yml
+                - template: templates/federated.yml
+                  parameters:
+                    operation: bootstrap

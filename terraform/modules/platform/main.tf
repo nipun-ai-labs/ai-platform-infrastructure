@@ -1,25 +1,6 @@
-terraform {
-  required_providers {
-    azurerm = {
-      source  = "hashicorp/azurerm"
-      version = "= 4.64.0"
-    }
-  }
-}
-
-variable "tenant_id" {
-  type = string
-}
-variable "registry_name" {
-  type = string
-}
-variable "kubernetes_version" {
-  type = string
-}
-
 resource "azurerm_resource_group" "dev" {
-  name     = "rg-ai-labs-dev"
-  location = "westeurope"
+  name     = var.names.resource_group
+  location = var.region
 }
 
 locals {
@@ -28,21 +9,21 @@ locals {
 }
 
 resource "azurerm_virtual_network" "dev" {
-  name                = "vnet-ai-labs-dev"
+  name                = var.names.network
   resource_group_name = local.group
   location            = local.region
-  address_space       = ["10.40.0.0/16"]
+  address_space       = [var.network.vnet]
 }
 
 resource "azurerm_subnet" "nodes" {
-  name                 = "snet-aks"
+  name                 = var.names.subnet
   resource_group_name  = local.group
   virtual_network_name = azurerm_virtual_network.dev.name
-  address_prefixes     = ["10.40.0.0/24"]
+  address_prefixes     = [var.network.subnet]
 }
 
 resource "azurerm_user_assigned_identity" "control" {
-  name                = "id-aks-ai-labs-dev"
+  name                = var.names.control_identity
   resource_group_name = local.group
   location            = local.region
 }
@@ -55,7 +36,7 @@ resource "azurerm_role_assignment" "network" {
 }
 
 resource "azurerm_container_registry" "dev" {
-  name                = var.registry_name
+  name                = var.names.registry
   resource_group_name = local.group
   location            = local.region
   sku                 = "Basic"
@@ -65,8 +46,8 @@ resource "azurerm_container_registry" "dev" {
 
 resource "azurerm_kubernetes_cluster" "dev" {
   depends_on                        = [azurerm_role_assignment.network, azurerm_role_assignment.delegate]
-  name                              = "aks-ai-labs-dev"
-  dns_prefix                        = "aks-ai-labs-dev"
+  name                              = var.names.cluster
+  dns_prefix                        = var.names.cluster
   resource_group_name               = local.group
   location                          = local.region
   sku_tier                          = "Free"
@@ -90,16 +71,16 @@ resource "azurerm_kubernetes_cluster" "dev" {
     azure_rbac_enabled = true
   }
   default_node_pool {
-    name                         = "system"
-    node_count                   = 2
-    vm_size                      = "Standard_D4s_v5"
+    name                         = var.names.node_pool
+    node_count                   = var.capacity.nodes
+    vm_size                      = var.capacity.vm_size
     os_sku                       = "Ubuntu"
-    os_disk_type                 = "Managed"
-    os_disk_size_gb              = 128
+    os_disk_type                 = var.capacity.disk_type
+    os_disk_size_gb              = var.capacity.disk_gb
     only_critical_addons_enabled = false
     vnet_subnet_id               = azurerm_subnet.nodes.id
     upgrade_settings {
-      max_surge                     = "1"
+      max_surge                     = tostring(var.capacity.surge)
       drain_timeout_in_minutes      = 30
       node_soak_duration_in_minutes = 0
     }
@@ -108,9 +89,9 @@ resource "azurerm_kubernetes_cluster" "dev" {
     network_plugin      = "azure"
     network_plugin_mode = "overlay"
     network_policy      = "azure"
-    service_cidr        = "10.41.0.0/16"
-    dns_service_ip      = "10.41.0.10"
-    pod_cidr            = "10.42.0.0/16"
+    service_cidr        = var.network.services
+    dns_service_ip      = var.network.dns
+    pod_cidr            = var.network.pods
     outbound_type       = "loadBalancer"
     load_balancer_sku   = "standard"
     load_balancer_profile {
@@ -126,19 +107,8 @@ resource "azurerm_role_assignment" "pull" {
   role_definition_name = "AcrPull"
 }
 
-output "contract" {
-  value = {
-    cluster_name          = azurerm_kubernetes_cluster.dev.name
-    resource_group        = local.group
-    registry_login_server = azurerm_container_registry.dev.login_server
-    region                = local.region
-  }
-}
-
-
-
 resource "azurerm_user_assigned_identity" "kubelet" {
-  name                = "id-kubelet-ai-labs-dev"
+  name                = var.names.kubelet_identity
   resource_group_name = local.group
   location            = local.region
 }
