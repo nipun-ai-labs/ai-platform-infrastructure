@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from preflight import az, check_identity, config, require
+from preflight import az, check_identity, config, group_exists, require
 
 SLOTS = {"Amsterdam-18UTC": 18, "Amsterdam-19UTC": 19}
 AMSTERDAM = ZoneInfo("Europe/Amsterdam")
@@ -102,6 +102,9 @@ def main():
           "charges. See the latest cost-report stopped column.")
     env = config()
     check_identity(az("account", "show"), env)
+    if action in ("stop", "expire") and not group_exists(env["platform"]["resource_group"], env["region"]):
+        print("Sandbox group is absent. Nothing to stop.")
+        return
     reconcile(env, action, os.environ["BUILD_BUILDID"])
     if action != "start":
         print("##vso[task.setvariable variable=reportResidual]yes")

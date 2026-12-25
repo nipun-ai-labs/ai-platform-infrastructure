@@ -3,13 +3,20 @@ pr: none
 
 parameters:
   - name: action
+    displayName: Terraform action
     type: string
     default: plan
-    values: [plan, apply, destroy, verify]
-  - name: inventoryReference
-    displayName: Reviewed application and backup inventory URL (required for destroy)
-    type: string
-    default: none
+    values: [plan, apply, destroy]
+  - name: includeBackend
+    displayName: "Include backend (destroy only) — permanently delete Terraform state"
+    type: boolean
+    default: false
+
+variables:
+  ${{ if and(eq(parameters.action, 'destroy'), parameters.includeBackend) }}:
+    terraformAction: destroy-all
+  ${{ else }}:
+    terraformAction: ${{ parameters.action }}
 
 pool:
   vmImage: ubuntu-24.04
@@ -24,51 +31,15 @@ stages:
           - checkout: self
             persistCredentials: false
           - template: templates/validate.yml
-          - bash: python3 -B pipelines/scripts/cost.py
-            displayName: Estimate monthly EUR retail costs
-          - publish: $(Agent.TempDirectory)/cost.md
-            artifact: cost-report
-          - ${{ if eq(parameters.action, 'destroy') }}:
-              - bash: |
-                  set -eu
-                  [[ "$REFERENCE" =~ ^https://[^[:space:]]+$ ]] || exit 1
-                  echo "Review application and backup inventory at $REFERENCE"
-                env:
-                  REFERENCE: ${{ parameters.inventoryReference }}
-          - ${{ if ne(parameters.action, 'verify') }}:
-              - template: templates/federated.yml
-                parameters:
-                  action: ${{ parameters.action }}
-                  operation: plan
-
-  - ${{ if eq(parameters.action, 'verify') }}:
-      - stage: Verify
-        dependsOn: Review
-        lockBehavior: sequential
-        jobs:
-          - deployment: Acceptance
-            environment: dev
-            strategy:
-              runOnce:
-                deploy:
-                  steps:
-                    - download: none
-                    - checkout: self
-                      persistCredentials: false
-                    - template: templates/install-terraform.yml
-                    - template: templates/federated.yml
-                      parameters:
-                        operation: verify
-                        action: verify
-                    - template: templates/azure-cli.yml
-                      parameters:
-                        stepName: verifyPull
-                        displayName: Verify nodes, service exposure and approved image pull
-                        script: bash pipelines/scripts/verify-pull.sh
-                        environment:
-                          SMOKE_IMAGE: $(approvedSmokeImage)
-                    - publish: $(Agent.TempDirectory)/contracts
-                      artifact: deployment-contracts
+          - ${{ if ne(parameters.action, 'destroy') }}:
+              - bash: python3 -B pipelines/scripts/cost.py
+                displayName: Estimate monthly EUR retail costs
+              - publish: $(Agent.TempDirectory)/cost.md
+                artifact: cost-report
+          - template: templates/federated.yml
+            parameters:
+              action: ${{ variables.terraformAction }}
+              operation: plan
 
   - ${{ if in(parameters.action, 'apply', 'destroy') }}:
       - stage: Execute
@@ -94,7 +65,7 @@ stages:
                     - template: templates/federated.yml
                       parameters:
                         operation: execute
-                        action: ${{ parameters.action }}
+                        action: ${{ variables.terraformAction }}
                     - ${{ if eq(parameters.action, 'apply') }}:
                         - publish: $(Agent.TempDirectory)/contracts
                           artifact: deployment-contracts

@@ -1,5 +1,13 @@
 trigger: none
 pr: none
+
+parameters:
+  - name: action
+    displayName: Terraform action
+    type: string
+    default: plan
+    values: [plan, apply, destroy]
+
 pool:
   vmImage: ubuntu-24.04
 
@@ -31,3 +39,4 @@ stages:
                 - template: templates/federated.yml
                   parameters:
                     operation: bootstrap
+                    action: ${{ parameters.action }}

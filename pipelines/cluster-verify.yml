@@ -1,0 +1,33 @@
+trigger: none
+pr: none
+pool:
+  vmImage: ubuntu-24.04
+
+stages:
+  - stage: Verify
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), eq(variables['Build.Reason'], 'Manual'))
+    lockBehavior: sequential
+    jobs:
+      - deployment: Acceptance
+        environment: dev
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - download: none
+                - checkout: self
+                  persistCredentials: false
+                - template: templates/validate.yml
+                - template: templates/federated.yml
+                  parameters:
+                    operation: verify
+                    action: verify
+                - template: templates/azure-cli.yml
+                  parameters:
+                    stepName: verifyPull
+                    displayName: Verify nodes, service exposure and approved image pull
+                    script: bash pipelines/scripts/verify-pull.sh
+                    environment:
+                      SMOKE_IMAGE: $(approvedSmokeImage)
+                - publish: $(Agent.TempDirectory)/contracts
+                  artifact: deployment-contracts

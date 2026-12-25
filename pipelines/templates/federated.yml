@@ -5,13 +5,13 @@ parameters:
   - name: action
     type: string
     default: plan
-    values: [plan, apply, destroy, verify]
+    values: [plan, apply, destroy, destroy-all, verify]
 steps:
   - template: azure-cli.yml
     parameters:
       stepName: infra
       ${{ if eq(parameters.operation, 'bootstrap') }}:
-        displayName: Terraform bootstrap (create or validate state storage)
+        displayName: Terraform bootstrap (${{ parameters.action }})
       ${{ else }}:
         displayName: Terraform ${{ parameters.operation }} (${{ parameters.action }})
       script: |

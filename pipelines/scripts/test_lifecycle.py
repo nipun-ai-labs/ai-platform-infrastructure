@@ -17,6 +17,14 @@ ENV = {"state": {"account": "example", "container": "state", "bootstrap_containe
 
 
 class Schedule(unittest.TestCase):
+    def test_stop_after_teardown(self):
+        with patch.dict(power.os.environ, BUILD_SOURCEBRANCH="refs/heads/main", BUILD_REASON="Manual",
+                        REQUESTED_ACTION="stop"), patch.object(power, "config", return_value=ENV), \
+                patch.object(power, "check_identity"), patch.object(power, "az"), \
+                patch.object(power, "group_exists", return_value=False), patch.object(power, "reconcile") as run:
+            power.main()
+            run.assert_not_called()
+
     def test_exactly_one_stop_per_day(self):
         for month, day, hour in ((1, 15, 19), (7, 15, 18), (3, 29, 18), (10, 25, 19)):
             with self.subTest(month=month):

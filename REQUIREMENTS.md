@@ -4,6 +4,8 @@
 
 Build one reusable AKS cluster for Nipun AI Labs. A developer must be able to onboard another application by adding a namespace policy and deploying from its own GitHub repository, without creating an additional cluster or changing the lifecycle of existing applications.
 
+**Core sandbox requirement.** An operator must be able to remove the entire disposable dev platform in one manual Azure Pipelines run, including the Terraform backend when explicitly selected. Keep the default action plan. Normal infrastructure destroy preserves the backend. No approval gate or external ticket is required. Verify dev removal before deleting state storage. Support rebuilding from the repository.
+
 ## 1. Ownership and scope
 
 | Owner | Responsibilities |
@@ -80,14 +82,15 @@ Store YAML under `pipelines/` with common steps in `pipelines/templates/`. Use o
 | Pipeline | Trigger | Required behaviour |
 | --- | --- | --- |
 | ci-validation.yml | PR and main | Terraform fmt, offline backend initialization, validate, policy checks and rendered Kubernetes validation without Azure credentials |
-| terraform-bootstrap.yml | Manual | Create or validate state storage with recovery instructions |
+| terraform-bootstrap.yml | Manual, default plan | Plan, apply or explicitly decommission state storage after dev teardown |
 | terraform-infra.yml | Manual, default plan | Preflight, cost report, plan and automatically execute the checked plan for an explicitly selected apply or destroy |
+| cluster-verify.yml | Manual | Verify AKS, image pulls and internal exposure independently |
 | cluster-configuration.yml | Manual after provisioning or policy updates | Validate context, diff and apply namespaces and policies, test authorization and network isolation |
 | cluster-lifecycle.yml | Manual status/start/stop and scheduled stop | Verify power state, coordinate with deployments, report residual costs and failures |
 
 - Restrict privileged runs to reviewed main commits. Use no manual approval checks in dev. Configure any future production approvals on the prod environment outside YAML. Reject stale, altered or mismatched plans. Limit sensitive plan retention and access. Never publish raw state or credentials.
 - Serialize conflicting operations across repositories using a common protected resource with an exclusive lock. Recheck state after acquiring the lock. A scheduled stop must defer during active releases, retry and alert if unsuccessful. Do not rely on Terraform locking alone for application coordination.
-- Block routine applies that would replace the cluster or delete the registry, namespaces or persistent data. Require a reviewed migration or explicit destructive workflow. Inventory affected applications and backups before teardown. Stop is the normal end-of-session action.
+- Block routine applies that would replace the cluster or delete the registry, namespaces or persistent data. Require a reviewed migration or explicit destructive workflow. Report affected applications and resources automatically. Keep anything needed for recovery outside the sandbox. Stop is the normal end-of-session action.
 
 ## 5. Personal cost controls
 
@@ -105,7 +108,7 @@ Schedule daily stop at 20:00 Europe/Amsterdam, including daylight-saving changes
    - Reject an over-quota pod, a privileged pod and an unauthorized public Service. Demonstrate that rolling back one application leaves the other deployments unchanged.
    - Capture rollout history, resource pressure, restart counts, request errors and latency per namespace. Document alert ownership, retention and any additional costs.
    - Track upgrades, shared outages and recovery in a platform runbook. Test adding and removing a disposable tenant without replacing AKS or ACR.
-5. **Operations** — Demonstrate shutdown, failed deployment recovery and cost reporting. Review a destroy plan that preserves state storage. Execute destruction only with separate explicit authorization.
+5. **Operations** — Demonstrate shutdown, failed deployment recovery and cost reporting. Review a destroy plan that preserves state storage. Test explicit full teardown and rebuild as a separate sandbox operation.
 
 Document architecture, prerequisites, federated identity setup, backend recovery, onboarding, lifecycle, troubleshooting and teardown under `docs/`. Provide PowerShell 7 commands for Windows users. Record commit, tool versions, test results and outstanding live checks. Distinguish offline validation from live Azure evidence. Never provision paid resources as part of drafting or validating these requirements.
 

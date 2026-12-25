@@ -7,7 +7,11 @@ Milestone 1 defines the dev infrastructure and credential-free Azure Pipelines v
 - [Azure DevOps setup and backend recovery](docs/setup.md) — one federated `sc-dev` connection configured in [azure-cli.yml](pipelines/templates/azure-cli.yml)
 - [Architecture and validation evidence](docs/foundation.md)
 
-Terraform creates both resource groups. The bootstrap root protects the state group across dev teardown. The dev root owns the cluster group. See [first-run permissions](docs/setup.md#terraform-owns-both-resource-groups).
+## Bring down the sandbox
+
+In **platform-terraform-infra**, select **destroy**. Leave **Include backend** off to retain Terraform storage for the next build. To retire the whole sandbox in one run, also check **Include backend**. This deletes AKS, ACR images, the dev network and both resource groups, including the Terraform states. There is no second prompt. See [teardown and rebuild](docs/provisioning.md#final-backend-decommission).
+
+For a short break, use **stop** in platform-cluster-lifecycle. Retained resources still incur costs. For a fresh build run bootstrap apply, infrastructure apply and [cluster verification](pipelines/cluster-verify.yml). See [first-run permissions](docs/setup.md#terraform-owns-both-resource-groups).
 
 Edit [dev variables](terraform/environments/dev/variables.yml) to configure Azure resource names and backend settings for both Terraform roots. See the setup guide for backend generation.
 

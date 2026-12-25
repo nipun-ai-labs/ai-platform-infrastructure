@@ -3,8 +3,10 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 from uuid import UUID
@@ -59,7 +61,13 @@ def check_changes(data, destroy):
                     "Destructive change blocked for " + item["address"])
 
 
-def bootstrap(env, path):
+def saved_plan(root, path, destroy=False):
+    flags = ["-destroy"] if destroy else []
+    tf(root, "plan", "-lock-timeout=2m", "-out=" + str(path), *flags)
+    return inspect(root, path, destroy)
+
+
+def bootstrap(env, path, *, apply=False):
     state = env["state"]
     group = state["resource_group"]
     present = group_exists(group, env["region"])
@@ -77,8 +85,11 @@ def bootstrap(env, path):
         require(az("storage", "account", "check-name", "-n", state["account"])["nameAvailable"],
                 "Unexpected storage account or name collision")
         init(BOOT)
-        tf(BOOT, "plan", "-out=" + str(path))
-        inspect(BOOT, path)
+    if not present or not apply:
+        saved_plan(BOOT, path)
+    if not apply:
+        return
+    if not present:
         tf(BOOT, "apply", str(path))
         require(not exists(state, container, key), "Destination already exists. Recover manually.")
         backend("bootstrap")
@@ -90,14 +101,81 @@ def bootstrap(env, path):
             "Incomplete backend state. Recover before retrying.")
     if "azurerm_storage_container.sessions" not in addresses:
         # Upgrade an existing protected backend only for this additive change.
-        tf(BOOT, "plan", "-lock-timeout=2m", "-out=" + str(path))
-        data = inspect(BOOT, path)
+        data = saved_plan(BOOT, path)
         changes = [(item["address"], item["change"]["actions"])
                    for item in data["resource_changes"] if item["change"]["actions"] != ["no-op"]]
         require(changes == [("azurerm_storage_container.sessions", ["create"])],
                 "Unexpected backend changes. Review separately.")
         tf(BOOT, "apply", str(path))
     tf(BOOT, "plan", "-lock-timeout=2m", "-detailed-exitcode")
+
+
+def check_backend_inventory(env, folder):
+    state = env["state"]
+    group, account = state["resource_group"], state["account"]
+    require(not group_exists(env["platform"]["resource_group"], env["region"]),
+            "Remove dev infrastructure before decommissioning the backend")
+    resources = az("resource", "list", "-g", group)
+    require(len(resources) == 1 and resources[0]["name"] == account and
+            resources[0]["type"].lower() == "microsoft.storage/storageaccounts",
+            "Expected only the configured storage account in the backend group")
+    auth = ("--account-name", account, "--auth-mode", "login", "--num-results", "*")
+    containers = {item["name"] for item in az("storage", "container", "list", *auth)}
+    allowed = {state["bootstrap_container"]: state["bootstrap_key"],
+               state["container"]: state["key"], state["session_container"]: "current-session"}
+    require(containers == set(allowed), "Unexpected backend container inventory")
+    for container, key in allowed.items():
+        blobs = az("storage", "blob", "list", *auth, "--container-name", container)
+        for blob in blobs:
+            require(blob["name"] == key and blob["properties"]["lease"]["status"] == "unlocked",
+                    "Unexpected or leased blob. Stop other runs and check the backup inventory.")
+        if container == state["container"] and blobs:
+            path = folder / "dev.tfstate"
+            path.unlink(missing_ok=True)
+            storage(state, container, "download", key, "--file", str(path))
+            require(json.loads(path.read_text())["resources"] == [], "Dev state still tracks resources")
+
+
+def check_backend_deletes(env, data):
+    state = env["state"]
+    group = f"/subscriptions/{env['azure']['subscription_id']}/resourceGroups/{state['resource_group']}"
+    account = f"{group}/providers/Microsoft.Storage/storageAccounts/{state['account']}"
+    expected = {"azurerm_resource_group.state": group,
+                "azurerm_storage_account.state": account,
+                "azurerm_storage_management_policy.plans": account + "/managementPolicies/default"}
+    for label, key in (("bootstrap", "bootstrap_container"), ("state", "container"),
+                       ("sessions", "session_container")):
+        expected["azurerm_storage_container." + label] = account + "/blobServices/default/containers/" + state[key]
+    changes = data["resource_changes"]
+    require({item["address"] for item in changes} == set(expected), "Unexpected backend plan inventory")
+    for item in changes:
+        change = item["change"]
+        require(change["actions"] == ["delete"] and
+                change["before"]["id"].casefold() == expected[item["address"]].casefold(),
+                "Unexpected backend target " + item["address"])
+
+
+def decommission(env, path):
+    state = env["state"]
+    require(exists(state, state["bootstrap_container"], state["bootstrap_key"]),
+            "Missing bootstrap state. Stop and investigate.")
+    backend("bootstrap")
+    init(BOOT)
+    # The backend cannot store its own final deletion. Use a provider-only local
+    # root on the private agent, leaving the normal root's prevent_destroy intact.
+    with tempfile.TemporaryDirectory(dir=path.parent) as temp:
+        folder = Path(temp)
+        check_backend_inventory(env, folder)
+        for name in ("versions.tf", "variables.tf", ".terraform.lock.hcl"):
+            shutil.copyfile(BOOT / name, folder / name)
+        init(folder)
+        snapshot = tf(BOOT, "state", "pull", capture=True)
+        (folder / "terraform.tfstate").write_text(snapshot)
+        check_backend_deletes(env, saved_plan(folder, path, destroy=True))
+        check_backend_inventory(env, folder)
+        require(tf(BOOT, "state", "pull", capture=True) == snapshot, "Bootstrap state changed. Replan.")
+        tf(folder, "apply", "-lock-timeout=2m", str(path))
+    require(not group_exists(state["resource_group"], env["region"]), "Backend group still exists")
 
 
 def fingerprint(path, action, created, job, context):
@@ -114,12 +192,6 @@ def verify_review(path, action, context, now):
             == context["REVIEW_HASH"], "Plan content or review context changed")
 
 
-def plan(path, destroy):
-    flags = ["-destroy"] if destroy else []
-    tf(DEV, "plan", "-lock-timeout=2m", "-out=" + str(path), *flags)
-    return inspect(DEV, path, destroy)
-
-
 def inventory(env):
     group = env["platform"]["resource_group"]
     print("Affected tenant catalog:", ", ".join(env["namespaces"]))
@@ -129,7 +201,7 @@ def inventory(env):
 
 def execute(env, path, action, phase):
     state = env["state"]
-    destroy = action == "destroy"
+    destroy = action in ("destroy", "destroy-all")
     group = env["platform"]["resource_group"]
     require(group.casefold() != state["resource_group"].casefold(), "State and dev groups must differ")
     present = group_exists(group, env["region"])
@@ -158,8 +230,13 @@ def execute(env, path, action, phase):
         require("module.platform.azurerm_resource_group.dev" in addresses,
                 "Dev group is not managed by this state. Review ownership before importing.")
     if destroy:
-        require("module.platform.azurerm_kubernetes_cluster.dev" in addresses,
-                "Cannot destroy without the expected managed cluster in state")
+        expected = f"/subscriptions/{env['azure']['subscription_id']}/resourceGroups/{group}"
+        snapshot = json.loads(tf(DEV, "state", "pull", capture=True))
+        managed = [instance["attributes"]["id"] for resource in snapshot["resources"]
+                   if resource["mode"] == "managed" for instance in resource["instances"]]
+        require(managed and all(rid.casefold() == expected.casefold() or
+                                rid.casefold().startswith(expected.casefold() + "/") for rid in managed),
+                "Dev state references resources outside the configured sandbox group")
     if phase == "verify":
         verify_platform(env)
         return
@@ -168,7 +245,7 @@ def execute(env, path, action, phase):
     blob = f"plans/{context['BUILD_BUILDID']}/{job}.tfplan"
     if phase == "plan":
         created = int(time.time())
-        data = plan(path, destroy)
+        data = saved_plan(DEV, path, destroy)
         if action == "plan":
             return
         require(data.get("applyable"), "No executable changes. Use verify for an existing platform.")
@@ -179,12 +256,12 @@ def execute(env, path, action, phase):
         print("Review SHA-256:", digest)
         return
 
-    require(phase == "execute" and action in ("apply", "destroy"), "Invalid execution mode")
+    require(phase == "execute" and action in ("apply", "destroy", "destroy-all"), "Invalid execution mode")
     storage(state, state["container"], "download", blob, "--file", str(path))
     try:
         verify_review(path, action, context, time.time())
         reviewed = inspect(DEV, path, destroy)
-        fresh = plan(path.with_suffix(".check"), destroy)
+        fresh = saved_plan(DEV, path.with_suffix(".check"), destroy)
         for field in ("resource_changes", "output_changes", "resource_drift", "variables"):
             require(reviewed.get(field) == fresh.get(field), "Plan changed since planning. Replan.")
         verify_review(path, action, context, time.time())
@@ -194,6 +271,10 @@ def execute(env, path, action, phase):
         storage(state, state["container"], "delete", blob)
     if destroy:
         require(not tf(DEV, "state", "list", capture=True).strip(), "Dev state still contains resources")
+        require(not group_exists(group, env["region"]), "Dev group still exists. Keeping backend.")
+        if action == "destroy-all":
+            print("Dev removed. Decommissioning the sandbox backend and both Terraform states.")
+            decommission(env, path.with_suffix(".check"))
     else:
         verify_platform(env)
 
@@ -243,8 +324,10 @@ def main(phase, action):
                       TF_VAR_tenant_id=target["tenant_id"])
     path = Path(os.environ["AGENT_TEMPDIRECTORY"]) / "review.tfplan"
     try:
-        if phase == "bootstrap":
-            bootstrap(env, path)
+        if phase == "bootstrap" and action == "destroy":
+            decommission(env, path)
+        elif phase == "bootstrap":
+            bootstrap(env, path, apply=action == "apply")
         else:
             execute(env, path, action, phase)
     finally:
