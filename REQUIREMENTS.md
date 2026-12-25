@@ -1,6 +1,6 @@
-# Shared AI platform infrastructure requirements
+# Enterprise AI platform requirements for shared AKS
 
-**Status** Draft for implementation · Development only · CPU only
+**Status** Draft for implementation · AKS only · Shared development environment · CPU only
 
 Build one reusable AKS cluster for Nipun AI Labs. A developer must be able to onboard another application by adding a namespace policy and deploying from its own GitHub repository, without creating an additional cluster or changing the lifecycle of existing applications.
 
@@ -12,7 +12,7 @@ Build one reusable AKS cluster for Nipun AI Labs. A developer must be able to on
 | Application repositories | Build, scan, sign and publish images, deploy namespaced workloads, run tests and roll back their own releases |
 | Azure DevOps project nipun-ai-labs | Run YAML pipelines from GitHub, protect service connections and environments, retain deployment evidence |
 
-Use Azure Pipelines exclusively for this project. Exclude GPUs, CUDA, vLLM, production availability guarantees, public application ingress and managed observability from the first release. Preserve local kind workflows. Use synthetic data only. Treat cluster shutdown as downtime for every consumer.
+Use Azure Pipelines exclusively for this project. Exclude GPUs, CUDA, vLLM, production availability guarantees, public application ingress and managed observability from the first release. AKS is the sole supported deployment target. Exclude local clusters, local deployment scripts and compatibility tests. CI may validate rendered manifests without a cluster. Use synthetic data only. Treat cluster shutdown as downtime for every consumer.
 
 ## 2. Terraform baseline
 
@@ -35,20 +35,43 @@ Use Azure Pipelines exclusively for this project. Exclude GPUs, CUDA, vLLM, prod
 
 ## 3. Application onboarding
 
-Maintain a version-controlled namespace inventory with owner, deployment principal, resource quota, default limits and permitted network flows. Enable inference first. Add other entries when their workloads are ready.
+Provision the following six application namespaces in the first platform release. Applications release independently when ready. Reserve monitoring for optional platform services. No application may use default or a system namespace.
 
-| Namespace | Consumer |
-| --- | --- |
-| inference | kubernetes-ai-inference |
-| gateway | enterprise-ai-gateway |
-| agents | agent-runtime-lab |
-| evaluation | llm-evaluation-platform |
-| meal-coach | ai-meal-intelligence-coach and ai-meal-frontend, one shared trust boundary |
-| monitoring | Optional shared monitoring |
+| Namespace | GitHub repository | Workload |
+| --- | --- | --- |
+| inference | kubernetes-ai-inference | CPU model server |
+| gateway | enterprise-ai-gateway | LiteLLM and model access policies |
+| agents | agent-runtime-lab | Agent API and tools |
+| evaluation | llm-evaluation-platform | Evaluation API and benchmark Jobs |
+| meal-api | ai-meal-intelligence-coach | Meal Coach backend |
+| meal-web | ai-meal-frontend | Web frontend and same-origin API proxy |
 
-Apply namespaces, ResourceQuota, LimitRange, restricted pod security and least-privilege deployment permissions through the platform pipeline. Start with default-deny ingress and egress for application namespaces. Allow cluster DNS and explicitly reviewed dependencies. Permit gateway pods to call the inference service over TCP 8080 when gateway is onboarded. Test allowed and denied flows. Ensure namespace labels and RBAC remain platform-controlled.
+### Namespace provisioning and ownership
 
-**First consumer contract.** The [inference base](https://github.com/nipun-ai-labs/kubernetes-ai-inference/blob/main/deploy/base/platform.yaml) includes a Namespace resource. The application team must exclude it in the AKS CPU overlay while retaining it for local kind. Start the overlay from the base, avoiding the GPU patch. Preserve the deployment and service name `llm`, internal endpoint `http://llm.inference.svc.cluster.local:8080/v1/chat/completions`, alias `qwen` and existing integrity checks. Require approved ACR digests. Allow for one CPU replica requesting 500m and 1 GiB with limits of 2 CPU and 2 GiB, plus init-container and ephemeral storage needs. Verify the rendered manifest fits the namespace quota before rollout.
+- Maintain one declarative entry per application under `kubernetes/tenants/`. Require owner, repository, namespace, deployment principal, runtime service account, image repository, identity bindings, allowed flows, quota and default limits. Validate duplicate names, missing limits, wildcard grants and references to unknown tenants in CI.
+- Generate each Namespace, ResourceQuota, LimitRange, role bindings, restricted Pod Security Admission labels and NetworkPolicies from reusable templates. Enforce CPU, memory, ephemeral storage and pod count budgets. Validate aggregate resource requests against allocatable capacity after system reservations and rollout overhead. Protect core system services from noisy workloads.
+- Give each repository a separate federated deployment identity and Azure DevOps environment. Restrict its pipeline to deploying, testing and rolling back workloads inside its namespace. Deny namespace creation, policy changes, RBAC administration, cluster lifecycle actions and access to other tenants. Enforce these restrictions across Azure and Kubernetes permissions.
+- Separate runtime and deployment identities. Bind workload identity only to approved service accounts. Scope Key Vault secret access per application as needed. Prevent workloads selecting unauthorized service accounts. Keep secrets out of Terraform outputs, Git and logs.
+- Allow only approved registry repositories and immutable digests through admission policy. Require verified release provenance before deployment. Scope publish rights per repository where supported, otherwise use a protected publishing pipeline that enforces repository ownership. Never distribute shared registry write credentials.
+- Adding a seventh application must require only a reviewed tenant entry, permissions and its own application pipeline. Removing an entry must trigger a data retention review before deletion.
+
+### Network and application contracts
+
+Default-deny ingress and egress in each application namespace. Permit DNS and explicitly reviewed dependencies. Select both the source namespace and workload labels for allowed callers. Enforce both ingress and egress rules. Record actual service names and ports before enabling each flow.
+
+| Caller | Approved destination | Conditions |
+| --- | --- | --- |
+| meal-web | meal-api | Server-side reverse proxy for /api. Browser clients never need cluster DNS. |
+| meal-api | gateway | Authenticated model requests |
+| agents and evaluation | gateway | Separate credentials and per-client budgets |
+| gateway | inference | Internal HTTP to llm on TCP 8080 |
+| Platform monitoring | Approved metrics ports | Only when enabled |
+
+Document database and external provider access separately, including the enforcement mechanism for outbound destinations. Do not assume basic NetworkPolicy can filter DNS names. Require application authentication for shared APIs. Keep services internal and use authorized port forwarding for development. Block workloads creating public load balancers, NodePorts or ingress routes. Avoid logging prompt or meal content.
+
+Each consumer supplies its own container image, probes, resource requests, configuration, migration procedure where needed, and AKS manifests. Verify Azure Functions hosting dependencies for the agent and meal APIs before declaring them deployable. Keep databases outside the default platform scope. Document storage, backup and restart behaviour for any stateful dependency.
+
+**First consumer contract.** The [inference base](https://github.com/nipun-ai-labs/kubernetes-ai-inference/blob/main/deploy/base/platform.yaml) includes a Namespace resource. The application team must exclude it in the AKS CPU overlay because the platform owns the namespace. Start the overlay from the base, avoiding the GPU patch. Preserve the deployment and service name `llm`, internal endpoint `http://llm.inference.svc.cluster.local:8080/v1/chat/completions`, alias `qwen` and existing integrity checks. Require approved ACR digests. Allow for one CPU replica requesting 500m and 1 GiB with limits of 2 CPU and 2 GiB, plus init-container and ephemeral storage needs. Verify the rendered manifest fits the namespace quota before rollout.
 
 ## 4. Azure DevOps delivery
 
@@ -77,12 +100,18 @@ Schedule daily stop at 20:00 Europe/Amsterdam, including daylight-saving changes
 1. **Foundation** — Deliver `terraform/bootstrap/`, `terraform/modules/`, `terraform/environments/dev/`, example inputs, CI and a one-time Azure DevOps setup guide. Demonstrate credential-free PR checks.
 2. **Provisioning** — Deliver reviewed plan, cost breakdown, apply and lifecycle workflows. Verify exactly one CPU cluster and registry, working image pulls, and a second plan with no unintended changes.
 3. **Isolation** — Deliver `kubernetes/` policies and onboarding instructions. Prove an inference deployer can update its Deployment but cannot create namespaces, change quotas, read another namespace's secrets or stop AKS.
-4. **Integration** — Use the application pipeline to deploy approved CPU images and run its existing smoke test with an explicit AKS context. Verify a nonempty completion, no public endpoint and recovery after stop/start. Add a second test namespace without recreating shared resources.
+4. **Integration** — Use the application pipeline to deploy approved CPU images and run its existing smoke test with an explicit AKS context. Verify a nonempty completion, no public endpoint and recovery after stop/start. Verify independent rollout and rollback in all six namespaces using disposable test workloads where application images are unavailable. Record test workload results separately from actual application releases.
+   - Prove gateway-to-inference and meal-web-to-meal-api access works. Prove meal-web cannot call inference directly and evaluation cannot read meal data.
+   - Reject an over-quota pod, a privileged pod and an unauthorized public Service. Demonstrate that rolling back one application leaves the other deployments unchanged.
+   - Capture rollout history, resource pressure, restart counts, request errors and latency per namespace. Document alert ownership, retention and any additional costs.
+   - Track upgrades, shared outages and recovery in a platform runbook. Test adding and removing a disposable tenant without replacing AKS or ACR.
 5. **Operations** — Demonstrate shutdown, failed deployment recovery and cost reporting. Review a destroy plan that preserves state storage. Execute destruction only with separate explicit authorization.
 
-Document architecture, prerequisites, federated identity setup, backend recovery, onboarding, lifecycle, troubleshooting and teardown under `docs/`. Provide PowerShell 7 commands for Windows users. Record commit, tool versions, test results and outstanding live checks. Distinguish local validation from live Azure evidence. Never provision paid resources as part of drafting or validating these requirements.
+Document architecture, prerequisites, federated identity setup, backend recovery, onboarding, lifecycle, troubleshooting and teardown under `docs/`. Provide PowerShell 7 commands for Windows users. Record commit, tool versions, test results and outstanding live checks. Distinguish offline validation from live Azure evidence. Never provision paid resources as part of drafting or validating these requirements.
 
 ## Implementation references
+
+- [AKS multi-tenancy and isolation](https://learn.microsoft.com/en-us/azure/aks/concepts-multi-tenancy)
 
 - [AKS system node pools](https://learn.microsoft.com/en-us/azure/aks/use-system-pools)
 - [Terraform AzureRM backend and Azure DevOps OIDC](https://developer.hashicorp.com/terraform/language/backend/azurerm)
