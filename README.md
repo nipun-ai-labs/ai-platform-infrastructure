@@ -4,7 +4,7 @@ Milestone 1 defines the dev infrastructure and credential-free Azure Pipelines v
 
 - [Milestone 2C – cluster start, stop and session expiry](docs/lifecycle.md)
 - [Requirements and milestones](REQUIREMENTS.md)
-- [Azure DevOps setup and backend recovery](docs/setup.md)
+- [Azure DevOps setup and backend recovery](docs/setup.md) — one federated `sc-dev` connection configured in [dev-variables.yml](pipelines/templates/dev-variables.yml)
 - [Architecture and validation evidence](docs/foundation.md)
 
 Terraform creates both resource groups. The bootstrap root protects the state group across dev teardown. The dev root owns the cluster group. See [first-run permissions](docs/setup.md#terraform-owns-both-resource-groups).

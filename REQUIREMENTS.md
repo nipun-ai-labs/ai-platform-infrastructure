@@ -50,7 +50,7 @@ Provision the following six application namespaces in the first platform release
 
 - Maintain one declarative entry per application under `kubernetes/tenants/`. Require owner, repository, namespace, deployment principal, runtime service account, image repository, identity bindings, allowed flows, quota and default limits. Validate duplicate names, missing limits, wildcard grants and references to unknown tenants in CI.
 - Generate each Namespace, ResourceQuota, LimitRange, role bindings, restricted Pod Security Admission labels and NetworkPolicies from reusable templates. Enforce CPU, memory, ephemeral storage and pod count budgets. Validate aggregate resource requests against allocatable capacity after system reservations and rollout overhead. Protect core system services from noisy workloads.
-- Give each repository a separate federated deployment identity and Azure DevOps environment. Restrict its pipeline to deploying, testing and rolling back workloads inside its namespace. Deny namespace creation, policy changes, RBAC administration, cluster lifecycle actions and access to other tenants. Enforce these restrictions across Azure and Kubernetes permissions.
+- Give each repository a separate namespace-scoped deployment principal and Azure DevOps environment. Route privileged dev Azure operations through a protected platform workflow using the shared service connection. Restrict its pipeline to deploying, testing and rolling back workloads inside its namespace. Deny namespace creation, policy changes, RBAC administration, cluster lifecycle actions and access to other tenants. Enforce these restrictions across Azure and Kubernetes permissions.
 - Separate runtime and deployment identities. Bind workload identity only to approved service accounts. Scope Key Vault secret access per application as needed. Prevent workloads selecting unauthorized service accounts. Keep secrets out of Terraform outputs, Git and logs.
 - Allow only approved registry repositories and immutable digests through admission policy. Require verified release provenance before deployment. Scope publish rights per repository where supported, otherwise use a protected publishing pipeline that enforces repository ownership. Never distribute shared registry write credentials.
 - Adding a seventh application must require only a reviewed tenant entry, permissions and its own application pipeline. Removing an entry must trigger a data retention review before deletion.
@@ -75,7 +75,7 @@ Each consumer supplies its own container image, probes, resource requests, confi
 
 ## 4. Azure DevOps delivery
 
-Store YAML under `pipelines/` with common steps in `pipelines/templates/`. Use federated Azure Resource Manager service connections. Separate infrastructure, platform configuration, lifecycle and application permissions. Restrict each connection to named pipelines. Document exact scopes, one-time role grants and environment checks. Keep deployment credentials unavailable to pull requests.
+Store YAML under `pipelines/` with common steps in `pipelines/templates/`. Use one federated Azure Resource Manager service connection for dev across projects. Restrict its use to named protected pipelines. Separate deployment approvals by operation and keep the shared Azure identity out of application-controlled jobs. Document exact scopes, one-time role grants and environment checks. Keep deployment credentials unavailable to pull requests.
 
 | Pipeline | Trigger | Required behaviour |
 | --- | --- | --- |

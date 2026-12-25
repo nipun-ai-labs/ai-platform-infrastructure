@@ -20,7 +20,7 @@ jobs:
               retryCountOnTaskFailure: 1
               timeoutInMinutes: 24
               inputs:
-                azureSubscription: sc-power
+                azureSubscription: ${{ variables.devServiceConnection }}
                 visibleAzLogin: false
                 scriptType: bash
                 scriptLocation: inlineScript

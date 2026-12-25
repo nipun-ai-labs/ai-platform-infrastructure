@@ -11,6 +11,9 @@ parameters:
     type: string
     default: none
 
+variables:
+  - template: templates/dev-variables.yml
+
 pool:
   vmImage: ubuntu-24.04
 
@@ -63,7 +66,7 @@ stages:
                     - task: AzureCLI@2
                       displayName: Verify nodes, service exposure and approved image pull
                       inputs:
-                        azureSubscription: sc-verify
+                        azureSubscription: ${{ variables.devServiceConnection }}
                         visibleAzLogin: false
                         scriptType: bash
                         scriptLocation: scriptPath

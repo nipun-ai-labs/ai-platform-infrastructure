@@ -11,10 +11,7 @@ steps:
     name: infra
     displayName: Terraform ${{ parameters.operation }} (${{ parameters.action }})
     inputs:
-      ${{ if eq(parameters.operation, 'bootstrap') }}:
-        azureSubscription: sc-bootstrap
-      ${{ else }}:
-        azureSubscription: sc-infra
+      azureSubscription: ${{ variables.devServiceConnection }}
       addSpnToEnvironment: true
       visibleAzLogin: false
       scriptType: bash
