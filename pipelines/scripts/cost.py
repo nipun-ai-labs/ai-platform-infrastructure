@@ -84,9 +84,11 @@ def report(env, fetch=prices):
     for label, (service, predicate, meter, unit, quantity) in METERS.items():
         try:
             region = "Global" if service == "Load Balancer" else env["region"]
+            if label == "State storage":
+                region = env["state"]["storage_region"]
             row = select(fetch(region, service, predicate), meter, unit)
             rate = row["retailPrice"]
-            add(f"{label} ({rate} per {unit}, {row['meterId']})",
+            add(f"{label} ({region}, {rate} per {unit}, {row['meterId']})",
                 [rate * quantity(env, h) for h in SCENARIOS])
         except (OSError, ValueError, KeyError, TypeError) as error:
             missing.append(f"{label} ({type(error).__name__})")

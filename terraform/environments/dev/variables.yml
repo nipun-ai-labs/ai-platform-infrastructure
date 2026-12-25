@@ -3,6 +3,7 @@ azure:
   tenant_id: "40bf7642-4a94-438c-bbc1-4e4feeaeda86"
 region: westeurope
 state:
+  storage_region: northeurope
   resource_group: rg-ai-labs-tfstate
   account: stnipunailabstfdev01
   container: tfstate

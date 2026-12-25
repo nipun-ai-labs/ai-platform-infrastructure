@@ -110,3 +110,15 @@ class Readiness(unittest.TestCase):
             responses[("acr", "check-name")]["nameAvailable"] = False
             with self.assertRaisesRegex(ValueError, "Registry name unavailable"):
                 preflight.run()
+
+    def test_storage_prices_use_independent_region(self):
+        self.env["state"]["storage_region"] = "northeurope"
+        calls = []
+
+        def capture(region, service, predicate):
+            calls.append((service, region))
+            return []
+
+        cost.report(self.env, capture)
+        self.assertIn(("Storage", "northeurope"), calls)
+        self.assertIn(("Virtual Machines", "westeurope"), calls)

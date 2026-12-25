@@ -10,6 +10,7 @@ run "protected_backend" {
     condition = (
       azurerm_resource_group.state.name == local.state.resource_group &&
       azurerm_resource_group.state.location == local.env.region &&
+      azurerm_storage_account.state.location == local.state.storage_region &&
       azurerm_storage_account.state.resource_group_name == azurerm_resource_group.state.name
     )
     error_message = "Bootstrap must create the configured group and place state storage in it."

@@ -69,3 +69,9 @@ For recovery freeze jobs, preserve the current blob and version ID, undelete a d
 ### Existing groups
 
 Existing groups already tracked at the same Terraform addresses need no migration. A group that exists without matching state stops the pipeline. Inspect the subscription, region and full resource inventory. Recover missing state first. Only for approved adoption of an existing group, use Terraform import in a protected recovery session with the correct root and full ARM resource ID. Import any existing child resources as well. If bootstrap has no remote storage yet, keep its local state on that secured runner through storage creation and migration. Never delete an existing group to bypass the ownership check.
+
+### Regional restrictions
+
+The dev backend uses North Europe for the storage account. Its resource group and the AKS platform remain in West Europe. Confirm subscription eligibility for each service before provisioning.
+
+For [Azure location eligibility errors](https://learn.microsoft.com/en-us/azure/azure-resource-manager/troubleshooting/error-region-access-policy), obtain access to the selected region or review another eligible region for the storage account. Before creating storage, change only `state.storage_region` in the dev YAML if approved. The top-level region controls the resource groups and workload platform. Do not change the region of an existing storage account without a migration plan.
