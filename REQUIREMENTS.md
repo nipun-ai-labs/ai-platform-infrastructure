@@ -84,7 +84,6 @@ Store YAML under `pipelines/` with common steps in `pipelines/templates/`. Use o
 | ci-validation.yml | PR and main | Terraform fmt, offline backend initialization, validate, policy checks and rendered Kubernetes validation without Azure credentials |
 | terraform-bootstrap.yml | Manual, default plan | Plan, apply or explicitly decommission state storage after dev teardown |
 | terraform-infra.yml | Manual, default plan | Preflight, cost report, plan and automatically execute the checked plan for an explicitly selected apply or destroy |
-| cluster-verify.yml | Manual | Verify AKS, image pulls and internal exposure independently |
 | cluster-configuration.yml | Manual after provisioning or policy updates | Validate context, diff and apply namespaces and policies, test authorization and network isolation |
 | cluster-lifecycle.yml | Manual status/start/stop and scheduled stop | Verify power state, coordinate with deployments, report residual costs and failures |
 

@@ -11,7 +11,7 @@ Milestone 1 defines the dev infrastructure and credential-free Azure Pipelines v
 
 In **platform-terraform-infra**, select **destroy**. Leave **Include backend** off to retain Terraform storage for the next build. To retire the whole sandbox in one run, also check **Include backend**. This deletes AKS, ACR images, the dev network and both resource groups, including the Terraform states. There is no second prompt. See [teardown and rebuild](docs/provisioning.md#final-backend-decommission).
 
-For a short break, use **stop** in platform-cluster-lifecycle. Retained resources still incur costs. For a fresh build run bootstrap apply, infrastructure apply and [cluster verification](pipelines/cluster-verify.yml). See [first-run permissions](docs/setup.md#terraform-owns-both-resource-groups).
+For a short break, use **stop** in platform-cluster-lifecycle. Retained resources still incur costs. For a fresh build run bootstrap apply followed by infrastructure apply. See [first-run permissions](docs/setup.md#terraform-owns-both-resource-groups).
 
 Edit [dev variables](terraform/environments/dev/variables.yml) to configure Azure resource names and backend settings for both Terraform roots. See the setup guide for backend generation.
 

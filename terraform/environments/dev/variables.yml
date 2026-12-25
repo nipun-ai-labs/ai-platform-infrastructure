@@ -20,7 +20,6 @@ platform:
   control_identity: id-aks-ai-labs-dev
   kubelet_identity: id-kubelet-ai-labs-dev
   node_pool: system
-verification_namespace: platform-verification
 namespaces: [inference, gateway, agents, evaluation, meal-api, meal-web]
 
 capacity:

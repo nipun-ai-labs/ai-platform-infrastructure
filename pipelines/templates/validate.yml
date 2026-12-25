@@ -2,5 +2,3 @@ steps:
   - template: install-terraform.yml
   - pwsh: ./pipelines/validate.ps1
     displayName: Validate Terraform and run mock policy tests
-  - bash: bash -n pipelines/scripts/verify-pull.sh
-    displayName: Check verification script syntax
