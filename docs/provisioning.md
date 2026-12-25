@@ -31,7 +31,7 @@ Only infrastructure destroy uses the Include backend checkbox. It defaults to of
 5. Save the build URL, commit, version logs, cost report and plan results. Configure [lifecycle automation](lifecycle.md) and assign a shutdown owner before provisioning.
 6. Select **destroy** to remove dev. The job checks state ownership, lists affected namespaces and runs Terraform destroy. Select **Include backend** only for a full reset.
 
-Each pipeline runs a single deployment job under the dev lock. Infrastructure actions run directly against the remote backend. No infrastructure plan files are saved, uploaded or reused.
+Both pipelines use the same [bootstrap steps](../pipelines/templates/bootstrap.yml) for backend deletion. Each pipeline runs a single deployment job under the dev lock. Infrastructure actions run directly against the remote backend. No infrastructure plan files are saved, uploaded or reused.
 
 ## Final backend decommission
 

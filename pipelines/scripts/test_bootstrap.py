@@ -1,143 +1,104 @@
+"""Exercise the actual AzureCLI step with offline commands in a disposable workspace."""
+import subprocess
 import tempfile
+import textwrap
 import unittest
 from pathlib import Path
-from unittest.mock import patch
-
-import bootstrap as p
 
 
-class PlanSafety(unittest.TestCase):
-    def setUp(self):
-        temp = tempfile.TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
-        self.path = Path(temp.name) / "review.tfplan"
-        self.path.write_bytes(b"synthetic plan")
-
-    def test_routine_plan_policy(self):
-        for actions in (["delete"], ["delete", "create"], ["create", "delete"], ["forget"]):
-            item = dict(change=dict(actions=actions), address="module.platform.example")
-            with self.subTest(actions=actions), self.assertRaises(ValueError):
-                p.check_changes(dict(complete=True, resource_changes=[item]), False)
-        p.check_changes(dict(complete=True, resource_changes=[dict(address="example", change=dict(actions=["create"]))]), False)
-        with self.assertRaises(ValueError):
-            p.check_changes(dict(complete=False), False)
-
-    def test_destroy_policy(self):
-        p.check_changes(dict(complete=True, resource_changes=[dict(change=dict(actions=["delete"]))]), True)
-        with self.assertRaises(ValueError):
-            p.check_changes(dict(complete=True, resource_changes=[dict(change=dict(actions=["update"]))]), True)
-
-    def test_existing_account_without_state_fails_closed(self):
-        state = dict(resource_group="group", account="account", bootstrap_container="private",
-                     bootstrap_key="bootstrap.tfstate")
-        with patch.object(p, "group_exists", return_value=True), patch.object(p, "az", side_effect=[
-                          dict(registrationState="Registered"), [dict(name="account")],
-                          dict(exists=False)]), patch.object(p, "tf") as tf:
-            with self.assertRaisesRegex(ValueError, "Missing bootstrap state"):
-                p.bootstrap(dict(region="region", state=state), self.path, apply=True)
-            tf.assert_not_called()
-
-    def test_bootstrap_defaults_to_plan_only(self):
-        state = dict(resource_group="state", account="account", bootstrap_container="private",
-                     bootstrap_key="bootstrap.tfstate")
-        for present in (False, True):
-            lookup = [dict(name="account")] if present else dict(nameAvailable=True)
-            with self.subTest(present=present), patch.object(p, "group_exists", return_value=present), \
-                    patch.object(p, "az", side_effect=[dict(registrationState="Registered"), lookup]), \
-                    patch.object(p, "backend"), patch.object(p, "exists", return_value=True), \
-                    patch.object(p, "inspect") as inspect, patch.object(p, "tf") as tf:
-                p.bootstrap(dict(region="region", state=state), self.path)
-                self.assertEqual([call.args[1] for call in tf.call_args_list], ["init", "plan"])
-                inspect.assert_called_once_with(p.BOOT, self.path, False)
-
-    def test_new_backend_group_is_created_before_migration(self):
-        state = dict(resource_group="state", account="account", bootstrap_container="private",
-                     bootstrap_key="bootstrap.tfstate")
-        addresses = "\n".join(["azurerm_resource_group.state", "azurerm_storage_account.state",
-                                "azurerm_storage_container.state", "azurerm_storage_container.bootstrap",
-                                "azurerm_storage_container.sessions"])
-        with patch("preflight.az", return_value=False), patch.object(p, "az", side_effect=[
-                dict(registrationState="Registered"), dict(nameAvailable=True)]), \
-                patch.object(p, "backend") as backend, patch.object(p, "inspect"), \
-                patch.object(p, "exists", side_effect=[False, True]), patch.object(p, "tf", return_value=addresses) as tf:
-            p.bootstrap(dict(region="region", state=state), self.path, apply=True)
-        backend.assert_called_once_with("bootstrap")
-        self.assertEqual([call.args[1] for call in tf.call_args_list],
-                         ["init", "plan", "apply", "init", "state", "plan"])
-        self.assertIn("-migrate-state", tf.call_args_list[3].args)
-
-    def test_existing_backend_only_allows_session_container_creation(self):
-        state = dict(resource_group="state", account="account", bootstrap_container="private",
-                     bootstrap_key="bootstrap.tfstate")
-        old = "\n".join(["azurerm_resource_group.state", "azurerm_storage_account.state",
-                         "azurerm_storage_container.state", "azurerm_storage_container.bootstrap"])
-        new = dict(address="azurerm_storage_container.sessions", change=dict(actions=["create"]))
-        extra = dict(address="azurerm_storage_account.state", change=dict(actions=["update"]))
-        for changes in ([new, extra], [new]):
-            with self.subTest(changes=changes), patch.object(p, "group_exists", return_value=True), \
-                    patch.object(p, "az", side_effect=[dict(registrationState="Registered"),
-                                                      [dict(name="account")]]), \
-                    patch.object(p, "exists", return_value=True), patch.object(p, "backend"), \
-                    patch.object(p, "inspect", return_value=dict(resource_changes=changes)), \
-                    patch.object(p, "tf", return_value=old) as tf:
-                if extra in changes:
-                    with self.assertRaisesRegex(ValueError, "Unexpected backend changes"):
-                        p.bootstrap(dict(region="region", state=state), self.path, apply=True)
-                    self.assertNotIn("apply", [call.args[1] for call in tf.call_args_list])
-                else:
-                    p.bootstrap(dict(region="region", state=state), self.path, apply=True)
-                    tf.assert_any_call(p.BOOT, "apply", str(self.path))
-
-class BackendDecommission(unittest.TestCase):
-    def setUp(self):
-        self.env = p.config()
-        self.state = self.env["state"]
-
-    def test_existing_dev_blocks_backend_destroy(self):
-        with patch.object(p, "group_exists", return_value=True), patch.object(p, "az") as az:
-            with self.assertRaisesRegex(ValueError, "Remove dev infrastructure"):
-                p.check_backend_inventory(self.env, None)
-            az.assert_not_called()
-
-    def test_live_or_unexpected_blob_blocks_backend_destroy(self):
-        state = self.state
-        account = dict(name=state["account"], type="Microsoft.Storage/storageAccounts")
-        containers = [dict(name=state[k]) for k in ("container", "session_container", "bootstrap_container")]
-        for name, status in [(state["bootstrap_key"], "locked"), ("unknown", "unlocked")]:
-            blob = dict(name=name, properties=dict(lease=dict(status=status)))
-            with patch.object(p, "group_exists", return_value=False), \
-                    patch.object(p, "az", side_effect=[[account], containers, [blob]]):
-                with self.assertRaisesRegex(ValueError, "Unexpected or leased"):
-                    p.check_backend_inventory(self.env, None)
-
-    def test_nonempty_dev_state_blocks_backend_destroy(self):
-        state = self.state
-        account = dict(name=state["account"], type="Microsoft.Storage/storageAccounts")
-        containers = [dict(name=state[k]) for k in ("container", "session_container", "bootstrap_container")]
-        blob = dict(name=state["key"], properties=dict(lease=dict(status="unlocked")))
-        with tempfile.TemporaryDirectory() as name, patch.object(p, "group_exists", return_value=False), \
-                patch.object(p, "az", side_effect=[[account], containers, [], [blob]]), \
-                patch.object(p, "storage", side_effect=lambda *args: Path(args[-1]).write_text('{"resources":[{}]}')):
-            with self.assertRaisesRegex(ValueError, "still tracks"):
-                p.check_backend_inventory(self.env, Path(name))
-
-    def test_exact_backend_deletes_only(self):
-        state = self.state
-        group = f"/subscriptions/{self.env['azure']['subscription_id']}/resourceGroups/{state['resource_group']}"
-        account = group + "/providers/Microsoft.Storage/storageAccounts/" + state["account"]
-        container = account + "/blobServices/default/containers/"
-        ids = {
-            "azurerm_resource_group.state": group,
-            "azurerm_storage_account.state": account,
-            "azurerm_storage_management_policy.plans": account + "/managementPolicies/default",
-            "azurerm_storage_container.state": container + state["container"],
-            "azurerm_storage_container.bootstrap": container + state["bootstrap_container"],
-            "azurerm_storage_container.sessions": container + state["session_container"],
+MOCKS = r"""
+$env:AGENT_TEMPDIRECTORY = $PWD.Path
+$script:applied = $script:migrated = $false
+function az {
+    switch -Wildcard ($args -join ' ') {
+        'account show *' { '{"id":"sub","tenantId":"tenant","state":"Enabled"}' }
+        'group exists -n dev *' { return [string]($scenario -eq 'live') }
+        'group exists *' { [string](!$script:applied -and $scenario -notin 'fresh','collision') }
+        'group show *' { 'west' }
+        'storage account show *' { }
+        'storage account check-name *' { 'true' }
+        'storage blob exists *' { [string]($script:migrated -or $scenario -notin 'fresh','missing') }
+        'resource list *' { ConvertTo-Json -InputObject @(@{id=$storageId}) }
+        'storage container list *' { 'boot','state','sessions' }
+        'storage blob list *' {
+            if ($scenario -eq 'extra') { '[{"name":"unexpected"}]' }
+            elseif ($scenario -eq 'tracked' -and $args -contains 'state') {
+                '[{"name":"dev.tfstate","properties":{"lease":{"status":"unlocked"}}}]'
+            } else { '[]' }
         }
-        changes = [dict(address=k, change=dict(actions=["delete"], before=dict(id=v))) for k, v in ids.items()]
-        p.check_backend_deletes(self.env, dict(resource_changes=changes))
-        with self.assertRaisesRegex(ValueError, "inventory"):
-            p.check_backend_deletes(self.env, dict(resource_changes=changes + [dict(address="another")]))
-        changes[0]["change"]["before"]["id"] = group + "-wrong"
-        with self.assertRaisesRegex(ValueError, "target"):
-            p.check_backend_deletes(self.env, dict(resource_changes=changes))
+        'storage blob download *' {
+            '{"resources":[{}]}' | Set-Content $args[([array]::IndexOf($args, '--file') + 1)]
+        }
+        default { throw "Unexpected az call $args" }
+    }
+}
+function terraform {
+    "tf $args" | Add-Content calls
+    switch ($args[1]) {
+        console {
+            $cfg = @{azure=@{subscription_id='sub';tenant_id='tenant'};region='west';platform=@{resource_group='dev'}
+                     state=@{resource_group='backend';account='store';bootstrap_container='boot';bootstrap_key='boot.tfstate'
+                             container='state';key='dev.tfstate';session_container='sessions'}}
+            $cfg | ConvertTo-Json -Compress | ConvertTo-Json
+        }
+        init { if ($args -contains '-migrate-state') { $script:migrated = $true } }
+        plan { }
+        state { '{"resources":[]}' }
+        show {
+            $changes = @()
+            if ($action -eq 'destroy') {
+                foreach ($entry in $expected.GetEnumerator()) {
+                    $id = if ($scenario -eq 'wrong') { 'wrong' } else { $entry.Value }
+                    $changes += @{address=$entry.Key;change=@{actions=@('delete');before=@{id=$id}}}
+                }
+            }
+            @{complete=$true;resource_changes=$changes} | ConvertTo-Json -Depth 8
+        }
+        apply { $script:applied = $true }
+        default { throw "Unexpected terraform call $args" }
+    }
+}
+"""
+
+
+class Bootstrap(unittest.TestCase):
+    def run_step(self, action, scenario, error=None):
+        yaml = (Path(__file__).parents[1] / "templates/bootstrap.yml").read_text()
+        body = textwrap.dedent(yaml.split("inlineScript: |\n")[1].split("\n    env:")[0])
+        body = body.replace("${{ parameters.action }}", action)
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            boot = root / "terraform/bootstrap"
+            boot.mkdir(parents=True)
+            for name in ("versions.tf", "variables.tf", ".terraform.lock.hcl"):
+                (boot / name).touch()
+            (boot.parent / "Write-BackendConfig.ps1").write_text("param($Target)")
+            (root / "step.ps1").write_text(f"$scenario = '{scenario}'\n" + MOCKS + body)
+            result = subprocess.run(["pwsh", "-NoProfile", "-File", "step.ps1"], cwd=root,
+                                    text=True, capture_output=True)
+            calls = (root / "calls").read_text()
+            if error:
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(error, result.stderr)
+            else:
+                self.assertEqual(result.returncode, 0, result.stderr)
+            return calls
+
+    def test_plan_and_apply(self):
+        for scenario in ("fresh", "existing"):
+            with self.subTest(scenario=scenario):
+                self.assertNotIn(" apply ", self.run_step("plan", scenario))
+                calls = self.run_step("apply", scenario)
+                self.assertIn(" apply ", calls)
+                self.assertEqual("-migrate-state" in calls, scenario == "fresh")
+
+    def test_state_protection(self):
+        self.assertNotIn(" apply ", self.run_step("apply", "missing", "Missing bootstrap state"))
+        self.assertNotIn("-migrate-state", self.run_step("apply", "collision", "Refusing to overwrite"))
+
+    def test_destroy(self):
+        for scenario, error in (("live", "Remove dev first"), ("extra", "Unexpected or leased blob"),
+                                ("tracked", "Dev state is not empty"), ("wrong", "Unexpected deletion target")):
+            with self.subTest(scenario=scenario):
+                self.assertNotIn(" apply ", self.run_step("destroy", scenario, error))
+        self.assertIn(" apply ", self.run_step("destroy", "existing"))

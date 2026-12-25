@@ -76,10 +76,6 @@ jobs:
                       ;;
                     destroy)
                       terraform destroy -auto-approve -lock-timeout=2m
-                      if [[ "${{ lower(parameters.includeBackend) }}" == "true" ]]; then
-                        cd "$BUILD_SOURCESDIRECTORY"
-                        python3 -B pipelines/scripts/bootstrap.py destroy
-                      fi
                       ;;
                   esac
               env:
@@ -89,3 +85,7 @@ jobs:
             - ${{ if eq(parameters.action, 'apply') }}:
                 - publish: $(Agent.TempDirectory)/contracts
                   artifact: deployment-contracts
+            - ${{ if and(eq(parameters.action, 'destroy'), parameters.includeBackend) }}:
+                - template: templates/bootstrap.yml
+                  parameters:
+                    action: destroy
