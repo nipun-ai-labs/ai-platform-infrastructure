@@ -16,7 +16,7 @@ HOURS = 730
 SCENARIOS = (0, 20, HOURS)
 # Service, additional OData predicate, full meter name, unit, quantity.
 METERS = {
-    "Linux nodes": ("Virtual Machines", "armSkuName eq 'Standard_D4ds_v4'",
+    "Linux nodes": ("Virtual Machines", "armSkuName eq '{vm_size}'",
                     r"D4ds v4", "1 Hour", lambda e, h: e["capacity"]["nodes"] * h),
     "ACR Basic": ("Container Registry", "skuName eq 'Basic'",
                   r"Basic (Registry Unit|Registry)", "1/Day", lambda e, h: HOURS / 24),
@@ -67,7 +67,7 @@ def select(rows, meter, unit):
 
 def report(env, fetch=prices):
     validate_network(env)
-    totals = [0.0] * 3
+    totals = [0.0] * len(SCENARIOS)
     missing = ["Bandwidth and processed data", "Blob operations and retained versions"]
     lines = ["# Dev monthly retail estimate (EUR)", "",
              f"{datetime.now(timezone.utc).isoformat()} | {env['region']} | "
@@ -86,6 +86,7 @@ def report(env, fetch=prices):
             region = "Global" if service == "Load Balancer" else env["region"]
             if label == "State storage":
                 region = env["state"]["storage_region"]
+            predicate = predicate.format(vm_size=env["capacity"]["vm_size"])
             row = select(fetch(region, service, predicate), meter, unit)
             rate = row["retailPrice"]
             add(f"{label} ({region}, {rate} per {unit}, {row['meterId']})",
@@ -96,7 +97,7 @@ def report(env, fetch=prices):
     if paid is None:
         missing.append("Azure DevOps capacity")
     elif type(paid) in (float, int) and math.isfinite(paid) and paid >= 0:
-        add("Azure DevOps", [paid] * 3)
+        add("Azure DevOps", [paid] * len(SCENARIOS))
     else:
         raise ValueError("Expected a nonnegative monthly pipeline cost")
     if priced:

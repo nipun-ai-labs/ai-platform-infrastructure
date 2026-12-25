@@ -26,8 +26,8 @@ steps:
             $login.state -ne 'Enabled') { throw 'Unexpected Azure subscription or tenant' }
 
         $env:ARM_CLIENT_ID = $env:servicePrincipalId
-        $env:ARM_TENANT_ID = $env:TF_VAR_tenant_id = $login.tenantId
-        $env:ARM_SUBSCRIPTION_ID = $env:TF_VAR_subscription_id = $login.id
+        $env:ARM_TENANT_ID = $login.tenantId
+        $env:ARM_SUBSCRIPTION_ID = $login.id
         $env:ARM_OIDC_AZURE_SERVICE_CONNECTION_ID = $env:AZURESUBSCRIPTION_SERVICE_CONNECTION_ID
         $env:ARM_ADO_PIPELINE_SERVICE_CONNECTION_ID = $env:AZURESUBSCRIPTION_SERVICE_CONNECTION_ID
         $auth = @('--account-name', $account, '--auth-mode', 'login')
@@ -123,7 +123,10 @@ steps:
                 'azurerm_storage_container.sessions' = "$containersId/$($state.session_container)"
             }
             Assert-BackendEmpty
-            Copy-Item terraform/bootstrap/versions.tf, terraform/bootstrap/variables.tf, terraform/bootstrap/.terraform.lock.hcl $temp
+            Copy-Item terraform/bootstrap/versions.tf, terraform/bootstrap/.terraform.lock.hcl $temp
+            # The isolated destroy root has no main.tf. Give its provider the same reviewed Azure IDs.
+            @{ locals = @{ env = @{ azure = $config.azure } } } |
+                ConvertTo-Json -Depth 5 | Set-Content (Join-Path $temp 'identity.tf.json')
             terraform "-chdir=$temp" init -lockfile=readonly
             $snapshot = terraform $root state pull | Out-String
             $snapshot | Set-Content (Join-Path $temp 'terraform.tfstate')

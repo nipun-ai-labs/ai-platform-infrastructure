@@ -35,7 +35,6 @@ jobs:
                 - publish: $(Agent.TempDirectory)/cost.md
                   artifact: cost-report
             - task: AzureCLI@2
-              name: infra
               displayName: Terraform (${{ parameters.action }})
               inputs:
                 azureSubscription: sc-dev
@@ -47,13 +46,10 @@ jobs:
                   set -euo pipefail
                   umask 077
                   export ARM_CLIENT_ID="$servicePrincipalId" ARM_TENANT_ID="$tenantId"
-                  export ARM_USE_OIDC=true ARM_USE_AZUREAD=true
                   export ARM_OIDC_AZURE_SERVICE_CONNECTION_ID="${AZURESUBSCRIPTION_SERVICE_CONNECTION_ID:?}"
                   export ARM_ADO_PIPELINE_SERVICE_CONNECTION_ID="$ARM_OIDC_AZURE_SERVICE_CONNECTION_ID"
-                  export TF_VAR_kubernetes_version="$AKS_VERSION" TF_IN_AUTOMATION=true TF_INPUT=false
                   export ARM_SUBSCRIPTION_ID
                   ARM_SUBSCRIPTION_ID=$(az account show --query id -o tsv)
-                  export TF_VAR_subscription_id="$ARM_SUBSCRIPTION_ID" TF_VAR_tenant_id="$tenantId"
 
                   action="${{ parameters.action }}"
                   pwsh -NoProfile -File terraform/Write-BackendConfig.ps1 -Target dev
@@ -82,7 +78,11 @@ jobs:
               env:
                 SYSTEM_ACCESSTOKEN: $(System.AccessToken)
                 SYSTEM_OIDCREQUESTURI: $(System.OidcRequestUri)
-                AKS_VERSION: $(aksVersion)
+                TF_VAR_kubernetes_version: $(aksVersion)
+                ARM_USE_OIDC: 'true'
+                ARM_USE_AZUREAD: 'true'
+                TF_IN_AUTOMATION: 'true'
+                TF_INPUT: 'false'
             - ${{ if eq(parameters.action, 'apply') }}:
                 - publish: $(Agent.TempDirectory)/contracts
                   artifact: deployment-contracts

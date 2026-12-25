@@ -114,14 +114,13 @@ def check_dev_state(env, present):
             "Dev state references resources outside the configured group")
 
 
-def run(action=None):
+def run(action):
     env = config()
     check_identity(az("account", "show"), env)
     region = env["region"]
     names = env["platform"]
     dev_present = group_exists(names["resource_group"], region)
-    if action:
-        check_dev_state(env, dev_present)
+    check_dev_state(env, dev_present)
     if action == "destroy":
         print("Affected namespaces:", ", ".join(env["namespaces"]))
         return
@@ -139,12 +138,11 @@ def run(action=None):
                      "ContainerRegistry", "ContainerService"):
         status = az("provider", "show", "-n", "Microsoft." + provider)
         require(status["registrationState"] == "Registered", f"Register Microsoft.{provider}")
-    state_present = group_exists(env["state"]["resource_group"], region)
     check_capacity(env, az("vm", "list-skus", "-l", region, "--size", env["capacity"]["vm_size"],
                            "--resource-type", "virtualMachines", "--all"),
                    az("vm", "list-usage", "-l", region), existing_nodes)
-    patch = os.environ["AKS_VERSION"]
-    require(re.fullmatch(r"1\.\d+\.\d+", patch), "Set AKS_VERSION to an exact patch")
+    patch = os.environ["TF_VAR_kubernetes_version"]
+    require(re.fullmatch(r"1\.\d+\.\d+", patch), "Set aksVersion to an exact patch")
     versions = az("aks", "get-versions", "-l", region)["values"]
     require(any(not v.get("isPreview") and patch in v["patchVersions"] for v in versions),
             "Requested AKS patch unavailable")
@@ -160,14 +158,6 @@ def run(action=None):
     else:
         require(az("acr", "check-name", "-n", registry)["nameAvailable"],
                 "Registry name unavailable")
-    state = env["state"]
-    accounts = az("storage", "account", "list", "-g", state["resource_group"]) if state_present else []
-    if not any(a["name"] == state["account"] for a in accounts):
-        require(az("storage", "account", "check-name", "-n", state["account"])["nameAvailable"],
-                "Storage name unavailable")
-        print("Backend pending bootstrap. No state access tested.")
-    else:
-        print("Storage exists. Verify container access as the infrastructure identity before plan.")
     print("Read-only Azure preflight passed.")
 
 

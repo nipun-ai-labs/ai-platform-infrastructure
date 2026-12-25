@@ -1,13 +1,3 @@
-variable "subscription_id" {
-  type     = string
-  nullable = false
-}
-
-variable "tenant_id" {
-  type     = string
-  nullable = false
-}
-
 variable "kubernetes_version" {
   type = string
   validation {

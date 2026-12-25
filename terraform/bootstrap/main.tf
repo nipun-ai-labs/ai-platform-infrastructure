@@ -54,7 +54,7 @@ resource "azurerm_storage_container" "bootstrap" {
   }
 }
 
-# Keep abandoned reviews separate from state retention.
+# Retain the cleanup policy for legacy plan blobs. Current runs keep no plans here.
 resource "azurerm_storage_management_policy" "plans" {
   storage_account_id = azurerm_storage_account.state.id
   rule {

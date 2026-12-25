@@ -16,7 +16,6 @@ jobs:
               persistCredentials: false
             - template: install-terraform.yml
             - task: AzureCLI@2
-              name: power
               displayName: Check and reconcile AKS power state
               retryCountOnTaskFailure: 1
               timeoutInMinutes: 24

@@ -4,7 +4,7 @@ locals {
 
 module "platform" {
   source             = "../../modules/platform"
-  tenant_id          = var.tenant_id
+  tenant_id          = local.env.azure.tenant_id
   kubernetes_version = var.kubernetes_version
   capacity           = local.env.capacity
   network            = local.env.network

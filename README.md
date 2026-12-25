@@ -1,19 +1,23 @@
 # Shared AI platform on AKS
 
-Milestone 1 defines the dev infrastructure and credential-free Azure Pipelines validation. [Milestone 2B](docs/provisioning.md) adds manual backend bootstrap, EUR cost reporting, direct Terraform actions and deployment contracts. All dev deployment jobs use one `dev` environment with an exclusive lock and no manual approvals. Selecting apply or destroy executes that action after automated checks. No resources are provisioned by CI.
+Use the [Azure DevOps setup guide](docs/setup.md) to configure the shared `sc-dev` service connection and a single `dev` environment with an exclusive lock. Edit [variables.yml](terraform/environments/dev/variables.yml) for Azure IDs, names, regions, networking and capacity. Set `aksVersion` on the infrastructure pipeline to a supported Kubernetes patch.
 
-- [Milestone 2C – cluster start, stop and session expiry](docs/lifecycle.md)
-- [Requirements and milestones](REQUIREMENTS.md)
-- [Azure DevOps setup and backend recovery](docs/setup.md) — one federated `sc-dev` connection for bootstrap, infrastructure and cluster lifecycle
-- [Architecture and validation evidence](docs/foundation.md)
+## Run the sandbox
 
-## Bring down the sandbox
+| Goal | Pipeline | Selection |
+|---|---|---|
+| Create or verify Terraform storage | [terraform-bootstrap](pipelines/terraform-bootstrap.yml) | Run `plan`, then `apply` |
+| Preview changes and monthly cost | [terraform-infra](pipelines/terraform-infra.yml) | `plan` |
+| Deploy the platform | terraform-infra | `apply` |
+| Pause or resume AKS | [cluster-lifecycle](pipelines/cluster-lifecycle.yml) | `stop` or `start` |
+| Delete dev and keep Terraform storage | terraform-infra | `destroy` |
+| Delete dev and both Terraform states | terraform-infra | `destroy` with **Include backend** |
 
-In **platform-terraform-infra**, select **destroy**. Leave **Include backend** off to retain Terraform storage for the next build. To retire the whole sandbox in one run, also check **Include backend**. This deletes AKS, ACR images, the dev network and both resource groups, including the Terraform states. There is no second prompt. See [teardown and rebuild](docs/provisioning.md#final-backend-decommission).
+**Apply and destroy run without a second prompt.** Apply creates a fresh plan and can replace resources. Full teardown deletes both resource groups, registry images and state history. Keep backups outside the sandbox. To rebuild, restore the [first-run permissions](docs/setup.md#terraform-owns-both-resource-groups) and start with bootstrap.
 
-For a short break, use **stop** in platform-cluster-lifecycle. Retained resources still incur costs. For a fresh build run bootstrap apply followed by infrastructure apply. See [first-run permissions](docs/setup.md#terraform-owns-both-resource-groups).
+Stopping AKS leaves billable resources in place. See [shutdown and session expiry](docs/lifecycle.md), [costs and teardown](docs/provisioning.md), [architecture](docs/foundation.md) and [requirements](REQUIREMENTS.md).
 
-Edit [dev variables](terraform/environments/dev/variables.yml) to configure Azure resource names and backend settings for both Terraform roots. See the setup guide for backend generation.
+## Validate locally
 
 CI checks formatting and runs the Python and Terraform tests. Bootstrap and infrastructure deployments run `terraform validate` after initializing their respective roots. Infrastructure also runs Azure preflight checks.
 

@@ -71,7 +71,7 @@ class Bootstrap(unittest.TestCase):
             root = Path(temp)
             boot = root / "terraform/bootstrap"
             boot.mkdir(parents=True)
-            for name in ("versions.tf", "variables.tf", ".terraform.lock.hcl"):
+            for name in ("versions.tf", ".terraform.lock.hcl"):
                 (boot / name).touch()
             (boot.parent / "Write-BackendConfig.ps1").write_text("param($Target)")
             (root / "step.ps1").write_text(f"$scenario = '{scenario}'\n" + MOCKS + body)

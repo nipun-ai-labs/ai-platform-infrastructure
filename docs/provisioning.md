@@ -2,13 +2,11 @@
 
 The [bootstrap pipeline](../pipelines/terraform-bootstrap.yml) and [infrastructure pipeline](../pipelines/terraform-infra.yml) run manually on protected main. Bootstrap and apply can create billable resources. The last 20-hour estimate was €34.52 before variable costs, above the €30 target. Use plan first to inspect costs before committing to deployment.
 
-## Configure Azure DevOps once
+## Before the first run
 
-1. Complete [federation and role setup](setup.md). Use the temporary first-run grants for Terraform to create both groups. Give sc-dev subscription Reader for inventory and quotas in addition to the documented scoped grants. Assign container access after bootstrap. Confirm name availability checks succeed. Do not grant subscription Contributor.
-2. Create terraform-bootstrap and terraform-infra from their matching YAML files. Restrict the shared connection to the named platform pipelines. Protect connection and environment administration. Add branch control to **every** privileged connection and environment for protected refs/heads/main only. Reject unknown protection status. Disable queue-time variable overrides.
-3. Use a single `dev` environment with an exclusive lock and sequential behavior. Configure the lock in Azure DevOps and authorize the named deployment pipelines. Leave manual approval checks off dev and sc-dev. Restrict permission to queue privileged runs because apply and destroy execute without a second prompt.
-4. Confirm azure.tenant_id and azure.subscription_id in the dev YAML match sc-dev. Set aksVersion to an exact GA patch on terraform-infra. Review [dev configuration](../terraform/environments/dev/variables.yml), connected_ranges and the paid pipeline allocation. An empty list assumes no connected networks. Use zero only for confirmed free capacity.
-5. Restrict run logs and artifacts to authorized operators. Set a short project retention period. Never share Terraform binaries or state with application pipelines. Deliver individual deployment-contracts JSON files through a separate approved handoff.
+1. Complete [Azure DevOps setup](setup.md), including branch protection, job permissions and the exclusive dev lock. Create the pipelines from their matching YAML files under `pipelines/`.
+2. Review [dev configuration](../terraform/environments/dev/variables.yml). Set `aksVersion` on terraform-infra to an exact GA patch. An empty `connected_ranges` list assumes no connected networks. Set pipeline cost to zero only for confirmed free capacity.
+3. Restrict run logs and artifacts to authorized operators. Share only the individual deployment contract for each application.
 
 ## Run pipeline options
 

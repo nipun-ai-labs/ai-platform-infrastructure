@@ -100,7 +100,10 @@ class Readiness(unittest.TestCase):
                    tierMinimumUnits=0, productName="Linux", meterName="D4ds v4",
                    meterId="test", retailPrice=1)
         def synthetic(region, service, predicate):
-            return [row, dict(row, productName="Windows")] if service == "Virtual Machines" else []
+            if service == "Virtual Machines":
+                self.assertIn(self.env["capacity"]["vm_size"], predicate)
+                return [row, dict(row, productName="Windows")]
+            return []
         self.env["cost"]["pipeline_monthly_eur"] = 0
         body, review = cost.report(self.env, synthetic)
         self.assertIn("**Priced subtotal** | 0.00 | 40.00 | 1460.00", body)
@@ -115,7 +118,7 @@ class Readiness(unittest.TestCase):
         self.assertTrue(review)
         self.assertIn("Linux nodes (TimeoutError)", body)
 
-    def test_preflight_before_bootstrap(self):
+    def test_plan_checks_registry_name(self):
         tenant, sub = self.env["azure"]["tenant_id"], self.env["azure"]["subscription_id"]
         family = "standardDDSv4Family"
         responses = {
@@ -128,17 +131,17 @@ class Readiness(unittest.TestCase):
                                    for k in ("cores", family)],
             ("aks", "get-versions"): dict(values=[dict(patchVersions={"1.34.0": {}})]),
             ("acr", "check-name"): dict(nameAvailable=True),
-            ("storage", "account", "check-name"): dict(nameAvailable=True),
         }
 
         def fake(*args):
-            return responses[args[:3] if args[0] == "storage" else args[:2]]
+            return responses[args[:2]]
 
-        with patch.dict(os.environ, AKS_VERSION="1.34.0"), patch.object(preflight, "az", fake):
-            preflight.run()
+        with patch.dict(os.environ, TF_VAR_kubernetes_version="1.34.0"), patch.object(
+                preflight, "az", fake), patch.object(preflight, "check_dev_state"):
+            preflight.run("plan")
             responses[("acr", "check-name")]["nameAvailable"] = False
             with self.assertRaisesRegex(ValueError, "Registry name unavailable"):
-                preflight.run()
+                preflight.run("plan")
 
     def test_storage_prices_use_independent_region(self):
         self.env["state"]["storage_region"] = "northeurope"

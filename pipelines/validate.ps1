@@ -6,7 +6,12 @@ Push-Location (Join-Path $PSScriptRoot '..')
 try {
     terraform version
     $python = if ($IsWindows) { "python" } else { "python3" }
-    & $python -B -m unittest discover -s pipelines/scripts -v
+    Push-Location pipelines/scripts
+    try {
+        & $python -B -m unittest discover -s ../tests -v
+    } finally {
+        Pop-Location
+    }
     ./terraform/Write-BackendConfig.ps1 -Target bootstrap -CheckOnly
     ./terraform/Write-BackendConfig.ps1 -Target dev -CheckOnly
     terraform fmt -check -diff -recursive terraform

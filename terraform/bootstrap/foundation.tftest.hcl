@@ -2,10 +2,6 @@ mock_provider "azurerm" {}
 
 run "protected_backend" {
   command = plan
-  variables {
-    subscription_id = "00000000-0000-0000-0000-000000000000"
-    tenant_id       = "00000000-0000-0000-0000-000000000000"
-  }
   assert {
     condition = (
       azurerm_resource_group.state.name == local.state.resource_group &&
