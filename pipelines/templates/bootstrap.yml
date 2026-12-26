@@ -1,4 +1,6 @@
 parameters:
+  - name: serviceConnection
+    type: string
   - name: action
     type: string
     values: [plan, apply, destroy]
@@ -7,7 +9,7 @@ steps:
   - task: AzureCLI@2
     displayName: Terraform bootstrap (${{ parameters.action }})
     inputs:
-      azureSubscription: ${{ variables.serviceConnection }}
+      connectedServiceNameARM: ${{ parameters.serviceConnection }}
       visibleAzLogin: false
       addSpnToEnvironment: true
       scriptType: pscore

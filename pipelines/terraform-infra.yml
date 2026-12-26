@@ -101,4 +101,5 @@ stages:
                 - ${{ if and(eq(parameters.action, 'destroy'), parameters.includeBackend) }}:
                     - template: templates/bootstrap.yml
                       parameters:
+                        serviceConnection: ${{ variables.serviceConnection }}
                         action: destroy

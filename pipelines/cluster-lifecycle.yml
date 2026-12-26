@@ -36,6 +36,7 @@ stages:
     jobs:
       - template: templates/power.yml
         parameters:
+          serviceConnection: ${{ variables.serviceConnection }}
           action: ${{ parameters.action }}
 
   - ${{ if and(eq(parameters.action, 'start'), eq(parameters.expireAfterThreeHours, true)) }}:
@@ -58,4 +59,5 @@ stages:
         jobs:
           - template: templates/power.yml
             parameters:
+              serviceConnection: ${{ variables.serviceConnection }}
               action: expire

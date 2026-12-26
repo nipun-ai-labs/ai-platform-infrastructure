@@ -1,4 +1,6 @@
 parameters:
+  - name: serviceConnection
+    type: string
   - name: action
     type: string
     values: [status, start, stop, expire]
@@ -20,7 +22,7 @@ jobs:
               retryCountOnTaskFailure: 1
               timeoutInMinutes: 24
               inputs:
-                azureSubscription: ${{ variables.serviceConnection }}
+                connectedServiceNameARM: ${{ parameters.serviceConnection }}
                 visibleAzLogin: false
                 scriptType: bash
                 scriptLocation: inlineScript
