@@ -99,7 +99,7 @@ Schedule daily stop at 20:00 Europe/Amsterdam, including daylight-saving changes
 
 ## 6. Implementation sequence and acceptance
 
-1. **Foundation** — Deliver `terraform/bootstrap/`, `terraform/modules/`, `terraform/environments/dev/`, example inputs, CI and a one-time Azure DevOps setup guide. Demonstrate credential-free PR checks.
+1. **Foundation** — Deliver `terraform/bootstrap/`, `terraform/modules/`, `environments/dev/`, example inputs, CI and a one-time Azure DevOps setup guide. Demonstrate credential-free PR checks.
 2. **Provisioning** — Deliver validated plan, cost breakdown, apply and lifecycle workflows. Verify exactly one CPU cluster and registry, working image pulls, and a second plan with no unintended changes.
 3. **Isolation** — Deliver `kubernetes/` policies and onboarding instructions. Prove an inference deployer can update its Deployment but cannot create namespaces, change quotas, read another namespace's secrets or stop AKS.
 4. **Integration** — Use the application pipeline to deploy approved CPU images and run its existing smoke test with an explicit AKS context. Verify a nonempty completion, no public endpoint and recovery after stop/start. Verify independent rollout and rollback in all six namespaces using disposable test workloads where application images are unavailable. Record test workload results separately from actual application releases.

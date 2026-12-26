@@ -26,7 +26,7 @@ stages:
         timeoutInMinutes: 90
         variables:
           serviceConnection: sc-dev
-          terraformDirectory: terraform/environments/dev
+          terraformDirectory: terraform/platform
           resolvedAksVersion: $[ coalesce(variables['aksVersion'], '1.36.6') ]
         strategy:
           runOnce:

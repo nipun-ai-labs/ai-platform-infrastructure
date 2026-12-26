@@ -1,9 +1,9 @@
 locals {
-  env = yamldecode(file("${path.module}/variables.yml"))
+  env = yamldecode(file("${path.module}/../../environments/dev/variables.yml"))
 }
 
 module "platform" {
-  source             = "../../modules/aks"
+  source             = "../modules/aks"
   tenant_id          = local.env.azure.tenant_id
   kubernetes_version = var.kubernetes_version
   capacity           = local.env.capacity

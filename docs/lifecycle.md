@@ -31,7 +31,7 @@ Read-only PowerShell 7 check with an authorized Azure CLI session from the repos
 
 ```powershell
 $names = 'jsonencode(yamldecode(file("dev/variables.yml")).platform)' |
-    terraform -chdir=terraform/environments console -no-color |
+    terraform -chdir=environments console -no-color |
     ConvertFrom-Json | ConvertFrom-Json
 az account show --query '{subscription:id,tenant:tenantId}' -o table
 az aks show -g $names.resource_group -n $names.cluster --query '{power:powerState.code,provisioning:provisioningState}' -o table

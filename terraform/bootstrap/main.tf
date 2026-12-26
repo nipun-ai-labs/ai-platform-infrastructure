@@ -1,5 +1,5 @@
 locals {
-  env   = yamldecode(file("${path.module}/../environments/dev/variables.yml"))
+  env   = yamldecode(file("${path.module}/../../environments/dev/variables.yml"))
   state = local.env.state
 }
 

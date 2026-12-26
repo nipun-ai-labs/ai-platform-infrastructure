@@ -11,7 +11,7 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 
 # Evaluate YAML in the parent directory without initializing either backend.
-$dir = Join-Path $PSScriptRoot 'environments'
+$dir = Join-Path $PSScriptRoot '../environments'
 $expression = 'jsonencode(yamldecode(file("dev/variables.yml")).state)'
 $state = $expression | terraform "-chdir=$dir" console -no-color |
     ConvertFrom-Json | ConvertFrom-Json
@@ -43,5 +43,5 @@ if ($bootstrap) {
         @('    use_azuread_auth = true', '  }', '}') | Set-Content -LiteralPath $file
     terraform "-chdir=$PSScriptRoot/bootstrap" fmt backend.generated.tf
 } else {
-    $lines | Set-Content -LiteralPath (Join-Path $dir 'dev/dev.tfbackend')
+    $lines | Set-Content -LiteralPath (Join-Path $PSScriptRoot 'platform/dev.tfbackend')
 }

@@ -15,11 +15,11 @@ try {
     ./terraform/Write-BackendConfig.ps1 -Target bootstrap -CheckOnly
     ./terraform/Write-BackendConfig.ps1 -Target dev -CheckOnly
     terraform fmt -check -diff -recursive terraform
-    foreach ($root in 'bootstrap', 'modules/aks', 'environments/dev') {
+    foreach ($root in 'bootstrap', 'modules/aks', 'platform') {
         $path = "-chdir=terraform/$root"
         terraform $path init -backend=false -input=false -lockfile=readonly
         terraform $path validate
-        if ($root -ne 'environments/dev') {
+        if ($root -ne 'platform') {
             terraform $path test
         }
     }

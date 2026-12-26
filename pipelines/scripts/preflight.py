@@ -11,7 +11,7 @@ from uuid import UUID
 
 
 def config():
-    root = Path(__file__).resolve().parents[2] / "terraform/environments"
+    root = Path(__file__).resolve().parents[2] / "environments"
     result = subprocess.run(
         ["terraform", "console", "-no-color"], cwd=root,
         input='jsonencode(yamldecode(file("dev/variables.yml")))\n',
@@ -81,7 +81,7 @@ def expected_identity(env):
         value = target.get(key)
         require(isinstance(value, str) and
                 re.fullmatch(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}", value, re.I) and UUID(value).int,
-                f"Set azure.{key} to a nonzero GUID in terraform/environments/dev/variables.yml")
+                f"Set azure.{key} to a nonzero GUID in environments/dev/variables.yml")
     return target
 
 

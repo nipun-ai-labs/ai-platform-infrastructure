@@ -17,7 +17,7 @@ steps:
         $PSNativeCommandUseErrorActionPreference = $true
         $action = '${{ parameters.action }}'
         $config = 'jsonencode(yamldecode(file("dev/variables.yml")))' |
-            terraform -chdir=terraform/environments console -no-color | ConvertFrom-Json | ConvertFrom-Json
+            terraform -chdir=environments console -no-color | ConvertFrom-Json | ConvertFrom-Json
         $state = $config.state
         $group = $state.resource_group
         $account = $state.account

@@ -17,13 +17,13 @@ Use one Azure Resource Manager service connection named `sc-dev` for dev. Each A
 
 ### Expected Azure IDs
 
-Set `azure.subscription_id` and `azure.tenant_id` once in [dev variables](../terraform/environments/dev/variables.yml). Bootstrap, infrastructure and lifecycle use these reviewed identifiers and reject a different Azure account. No Azure DevOps variables or Library group are needed for these IDs. Keep credentials, tokens and client secrets out of Git. Protect changes to this file through main branch review.
+Set `azure.subscription_id` and `azure.tenant_id` once in [dev variables](../environments/dev/variables.yml). Bootstrap, infrastructure and lifecycle use these reviewed identifiers and reject a different Azure account. No Azure DevOps variables or Library group are needed for these IDs. Keep credentials, tokens and client secrets out of Git. Protect changes to this file through main branch review.
 
 Have a subscription administrator register Microsoft.Storage, Microsoft.Network, Microsoft.Compute, Microsoft.ContainerService, Microsoft.ContainerRegistry and Microsoft.ManagedIdentity.
 
 ### Terraform owns both resource groups
 
-Leave both groups absent for a fresh installation. Names and location come from [variables.yml](../terraform/environments/dev/variables.yml). Bootstrap creates `azurerm_resource_group.state` and protects it against destruction. Dev creates `module.platform.azurerm_resource_group.dev` in its own state. Infrastructure destroy preserves the backend unless you select Include backend. [Full sandbox teardown](provisioning.md#final-backend-decommission) requires deletion rights over both groups, plus blob access to all backend containers. Reserve both groups exclusively for their owning roots.
+Leave both groups absent for a fresh installation. Names and location come from [variables.yml](../environments/dev/variables.yml). Bootstrap creates `azurerm_resource_group.state` and protects it against destruction. Dev creates `module.platform.azurerm_resource_group.dev` in its own state. Infrastructure destroy preserves the backend unless you select Include backend. [Full sandbox teardown](provisioning.md#final-backend-decommission) requires deletion rights over both groups, plus blob access to all backend containers. Reserve both groups exclusively for their owning roots.
 
 **First-run grants** differ from ongoing access. Before creation, give the shared federated identity subscription-level resource group read and write (`Microsoft.Resources/subscriptions/resourceGroups/read` and `Microsoft.Resources/subscriptions/resourceGroups/write`). Verify provider and name availability reads. Group creation permission alone cannot create resources inside the new group. See [Azure RBAC scope inheritance](https://learn.microsoft.com/en-us/azure/role-based-access-control/scope-overview).
 
@@ -43,7 +43,7 @@ Container scope is the storage account ARM ID followed by `/blobServices/default
 
 ## Backend handoff and recovery
 
-Both Terraform roots read the tenant and subscription directly from [dev variables](../terraform/environments/dev/variables.yml). Bootstrap needs no tfvars file. For manual infrastructure recovery, copy the dev terraform.tfvars.example to terraform.tfvars and set a supported Kubernetes patch. Remove old subscription and tenant assignments from local tfvars. Keep generated backend files and local tfvars outside Git. Treat backend location changes as state migrations. Supply ARM_CLIENT_ID, ARM_TENANT_ID, ARM_SUBSCRIPTION_ID, ARM_USE_OIDC=true and short-lived federation through the authorized task. For [Azure DevOps backend authentication](https://developer.hashicorp.com/terraform/language/backend/azurerm), supply ARM_OIDC_AZURE_SERVICE_CONNECTION_ID and expose the job token only to the protected task as SYSTEM_ACCESSTOKEN. Never put tokens in backend files or logs.
+Both Terraform roots read the tenant and subscription directly from [dev variables](../environments/dev/variables.yml). Bootstrap needs no tfvars file. For manual infrastructure recovery, copy `terraform/platform/terraform.tfvars.example` to `terraform/platform/terraform.tfvars` and set a supported Kubernetes patch. Remove old subscription and tenant assignments from local tfvars. Keep generated backend files and local tfvars outside Git. Treat backend location changes as state migrations. Supply ARM_CLIENT_ID, ARM_TENANT_ID, ARM_SUBSCRIPTION_ID, ARM_USE_OIDC=true and short-lived federation through the authorized task. For [Azure DevOps backend authentication](https://developer.hashicorp.com/terraform/language/backend/azurerm), supply ARM_OIDC_AZURE_SERVICE_CONNECTION_ID and expose the job token only to the protected task as SYSTEM_ACCESSTOKEN. Never put tokens in backend files or logs.
 
 Bootstrap starts with local state on a secured runner. The first bootstrap apply creates the state group and storage from a saved plan, then migrates before the hosted runner is discarded. If interrupted after resource creation, recover by import on a secured runner. Terraform initializes its backend before reading locals. The following commands illustrate manual recovery. The helper uses Terraform's YAML decoder to render ignored backend files. Generate bootstrap configuration only after local creation and before migration, then regenerate before init on subsequent runs. Generate dev configuration before each dev init.
 
@@ -55,7 +55,7 @@ terraform -chdir=terraform/bootstrap state list
 
 # Separate dev job
 ./terraform/Write-BackendConfig.ps1 -Target dev
-terraform -chdir=terraform/environments/dev init -backend-config=dev.tfbackend -lockfile=readonly
+terraform -chdir=terraform/platform init -backend-config=dev.tfbackend -lockfile=readonly
 ```
 
 Confirm migration interactively on the secured runner or use -force-copy only after checking the destination is empty. Subsequent bootstrap jobs use ordinary init. Dev starts remotely at tfstate/platform/dev.tfstate. Never migrate bootstrap into that key. Stop on any unexpected empty state.

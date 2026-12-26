@@ -4,10 +4,10 @@ run "shared_cpu_platform" {
   command = plan
   variables {
     tenant_id          = "00000000-0000-0000-0000-000000000000"
-    names              = yamldecode(file("../../environments/dev/variables.yml")).platform
-    capacity           = yamldecode(file("../../environments/dev/variables.yml")).capacity
-    network            = yamldecode(file("../../environments/dev/variables.yml")).network
-    region             = yamldecode(file("../../environments/dev/variables.yml")).region
+    names              = yamldecode(file("../../../environments/dev/variables.yml")).platform
+    capacity           = yamldecode(file("../../../environments/dev/variables.yml")).capacity
+    network            = yamldecode(file("../../../environments/dev/variables.yml")).network
+    region             = yamldecode(file("../../../environments/dev/variables.yml")).region
     kubernetes_version = "1.34.0"
   }
 
