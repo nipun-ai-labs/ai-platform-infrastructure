@@ -5,7 +5,7 @@ resource "azurerm_resource_group" "dev" {
 
 locals {
   group  = azurerm_resource_group.dev.name
-  region = azurerm_resource_group.dev.location
+  region = var.region
 }
 
 resource "azurerm_virtual_network" "dev" {

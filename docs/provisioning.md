@@ -5,7 +5,7 @@ The [bootstrap pipeline](../pipelines/terraform-bootstrap.yml) and [infrastructu
 ## Before the first run
 
 1. Complete [Azure DevOps setup](setup.md), including branch protection, job permissions and the exclusive dev lock. Create the pipelines from their matching YAML files under `pipelines/`.
-2. Review [dev configuration](../terraform/environments/dev/variables.yml). The infrastructure pipeline defaults to Kubernetes 1.36.6. Set `aksVersion` to override it with an exact GA patch supported in West Europe. An empty `connected_ranges` list assumes no connected networks. Set pipeline cost to zero only for confirmed free capacity.
+2. Review [dev configuration](../terraform/environments/dev/variables.yml). The infrastructure pipeline defaults to Kubernetes 1.36.6. Set `aksVersion` to override it with an exact GA patch supported in North Europe. An empty `connected_ranges` list assumes no connected networks. Set pipeline cost to zero only for confirmed free capacity.
 3. Restrict run logs and artifacts to authorized operators. Share only the individual deployment contract for each application.
 
 ## Run pipeline options
@@ -41,7 +41,7 @@ The job checks the dev group is absent, any remaining dev state has no resources
 
 ## Node storage and restart checks
 
-Each [Standard_D4ds_v4](https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/general-purpose/ddsv4-series) has 150 GiB of temporary storage. Preflight requires advertised ephemeral OS support and space for the configured 128 GiB disk. Never use node-local files for durable data. Rehydrate models and caches from an approved source and verify integrity and readiness after restart. Before rollout, verify AKS accepts the SKU and disk combination in West Europe, then test stop/start and a cold image pull. Review any existing pool change for replacement before applying.
+Each [Standard_D4ds_v4](https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/general-purpose/ddsv4-series) has 150 GiB of temporary storage. Preflight requires advertised ephemeral OS support and space for the configured 128 GiB disk. Never use node-local files for durable data. Rehydrate models and caches from an approved source and verify integrity and readiness after restart. Before rollout, verify AKS accepts the SKU and disk combination in North Europe, then test stop/start and a cold image pull. Review any existing pool change for replacement before applying.
 
 ## Interpretation
 

@@ -27,9 +27,9 @@ def require(ok, message):
 def validate_network(env):
     net = env["network"]
     capacity = env["capacity"]
-    require(env["region"] == "westeurope" and capacity == dict(
+    require(capacity == dict(
         vm_size="Standard_D4ds_v4", nodes=1, surge=1, disk_type="Ephemeral", disk_gb=128),
-        "Review region, sizing and price assumptions before changing the baseline")
+        "Review sizing and price assumptions before changing the baseline")
     nodes = capacity["nodes"] + capacity["surge"]
     vnet, subnet, services, pods = (
         ipaddress.IPv4Network(net[key]) for key in ("vnet", "subnet", "services", "pods"))

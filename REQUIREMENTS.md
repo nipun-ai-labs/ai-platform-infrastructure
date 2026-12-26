@@ -20,7 +20,7 @@ Use Azure Pipelines exclusively for this project. Exclude GPUs, CUDA, vLLM, prod
 
 | Setting | Initial value |
 | --- | --- |
-| Environment and region | dev, westeurope |
+| Environment and region | dev, northeurope |
 | Shared resource group | rg-ai-labs-dev |
 | Cluster | aks-ai-labs-dev, AKS Free tier |
 | Linux system pool | One Standard_D4ds_v4 node with a 128 GiB ephemeral OS disk, fixed size, application scheduling enabled |

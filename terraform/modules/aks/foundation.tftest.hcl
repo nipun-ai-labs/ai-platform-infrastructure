@@ -15,6 +15,9 @@ run "shared_cpu_platform" {
     condition = (
       azurerm_resource_group.dev.name == var.names.resource_group &&
       azurerm_resource_group.dev.location == var.region &&
+      azurerm_user_assigned_identity.kubelet.location == var.region &&
+      azurerm_user_assigned_identity.control.location == var.region &&
+      azurerm_kubernetes_cluster.dev.location == var.region &&
       azurerm_kubernetes_cluster.dev.resource_group_name == azurerm_resource_group.dev.name &&
       azurerm_container_registry.dev.resource_group_name == azurerm_resource_group.dev.name
     )

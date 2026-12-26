@@ -71,6 +71,6 @@ Existing groups already tracked at the same Terraform addresses need no migratio
 
 ### Regional restrictions
 
-The dev backend uses North Europe for the storage account. Its resource group and the AKS platform remain in West Europe. Confirm subscription eligibility for each service before provisioning.
+The single `region: northeurope` setting in the dev YAML controls both resource groups, backend storage and workloads. Confirm subscription eligibility for each service before provisioning.
 
-For [Azure location eligibility errors](https://learn.microsoft.com/en-us/azure/azure-resource-manager/troubleshooting/error-region-access-policy), obtain access to the selected region or review another eligible region for the storage account. Before creating storage, change only `state.storage_region` in the dev YAML if approved. The top-level region controls the resource groups and workload platform. Do not change the region of an existing storage account without a migration plan.
+For [Azure location eligibility errors](https://learn.microsoft.com/en-us/azure/azure-resource-manager/troubleshooting/error-region-access-policy), verify access before changing regions. Existing groups in a different region fail the location checks. Back up both Terraform states and plan a separate migration before replacing groups. Do not delete the active backend.

@@ -1,6 +1,6 @@
 # Foundation design and evidence
 
-The dev root owns one shared Free AKS cluster and one Basic ACR in westeurope. One fixed Standard_D4ds_v4 Ubuntu node accepts applications alongside system pods. A user-assigned control plane identity has Network Contributor on the node subnet and Managed Identity Operator on the dedicated kubelet identity. Only the latter receives AcrPull. AzureRM 4.64 does not expose the registry permission mode. Confirm classic registry RBAC before relying on AcrPull and block handoff if ABAC is enabled. Use a protected publisher enforcing repository ownership. Never give application pipelines shared push credentials.
+The dev root owns one shared Free AKS cluster and one Basic ACR in northeurope. One fixed Standard_D4ds_v4 Ubuntu node accepts applications alongside system pods. A user-assigned control plane identity has Network Contributor on the node subnet and Managed Identity Operator on the dedicated kubelet identity. Only the latter receives AcrPull. AzureRM 4.64 does not expose the registry permission mode. Confirm classic registry RBAC before relying on AcrPull and block handoff if ABAC is enabled. Use a protected publisher enforcing repository ownership. Never give application pipelines shared push credentials.
 
 Azure CNI Overlay uses 10.40.0.0/16 for the VNet, 10.40.0.0/24 for nodes, 10.41.0.0/16 for services and 10.42.0.0/16 for pods. Azure network policy is enabled. Tenant deny rules, quotas and admission controls arrive in Milestone 3. Keep the cluster empty until isolation is proven.
 

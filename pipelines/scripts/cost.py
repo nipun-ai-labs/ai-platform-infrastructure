@@ -75,8 +75,6 @@ def report(env, fetch=prices):
     for label, (service, predicate, meter, unit, quantity) in METERS.items():
         try:
             region = "Global" if service == "Load Balancer" else env["region"]
-            if label == "State storage":
-                region = env["state"]["storage_region"]
             predicate = predicate.format(vm_size=env["capacity"]["vm_size"])
             row = select(fetch(region, service, predicate), meter, unit)
             rate = row["retailPrice"]

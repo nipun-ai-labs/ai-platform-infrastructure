@@ -156,14 +156,13 @@ class Readiness(unittest.TestCase):
             preflight.run("plan")
             for value in ("$(aksVersion)", "", "1.34", "1.35.0"):
                 with self.subTest(value=value), patch.dict(os.environ, TF_VAR_kubernetes_version=value):
-                    with self.assertRaisesRegex(ValueError, "aksVersion.*westeurope.*1.34.0"):
+                    with self.assertRaisesRegex(ValueError, "aksVersion.*northeurope.*1.34.0"):
                         preflight.run("plan")
             responses[("acr", "check-name")]["nameAvailable"] = False
             with self.assertRaisesRegex(ValueError, "Registry name unavailable"):
                 preflight.run("plan")
 
-    def test_storage_prices_use_independent_region(self):
-        self.env["state"]["storage_region"] = "northeurope"
+    def test_storage_and_compute_use_dev_region(self):
         calls = []
 
         def capture(region, service, predicate):
@@ -172,4 +171,4 @@ class Readiness(unittest.TestCase):
 
         cost.report(self.env, capture)
         self.assertIn(("Storage", "northeurope"), calls)
-        self.assertIn(("Virtual Machines", "westeurope"), calls)
+        self.assertIn(("Virtual Machines", "northeurope"), calls)
