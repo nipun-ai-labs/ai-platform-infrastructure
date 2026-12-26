@@ -69,9 +69,10 @@ def check_capacity(env, skus, usage, existing_nodes=0):
             "Unexpected VM family or core count")
     for name in ("cores", sku["family"]):
         quota = next((q for q in usage if q["name"]["value"].lower() == name.lower()), None)
-        require(quota and quota["limit"] - quota["currentValue"] >= required,
-                f"Missing quota or fewer than {required} free vCPUs for {name}")
-        print(f"{name}: {quota['limit'] - quota['currentValue']} free, {required} required")
+        require(quota is not None, f"Missing quota for {name}")
+        free = int(quota["limit"]) - int(quota["currentValue"])
+        require(free >= required, f"Fewer than {required} free vCPUs for {name} ({free} available)")
+        print(f"{name}: {free} free, {required} required")
 
 
 def expected_identity(env):

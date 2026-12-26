@@ -59,6 +59,11 @@ class Readiness(unittest.TestCase):
                      capabilities=node_capabilities())]
         usage = [dict(name=dict(value=k), limit=16, currentValue=4) for k in ("cores", family)]
         preflight.check_capacity(self.env, skus, usage)
+        string_usage = [dict(q, limit="16", currentValue="4") for q in usage]
+        preflight.check_capacity(self.env, skus, string_usage)
+        string_usage[1]["currentValue"] = "5"
+        with self.assertRaisesRegex(ValueError, "11 available"):
+            preflight.check_capacity(self.env, skus, string_usage)
         for q in usage:
             q["currentValue"] = 5
             with self.assertRaises(ValueError):
