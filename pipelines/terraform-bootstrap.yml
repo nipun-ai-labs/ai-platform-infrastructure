@@ -12,18 +12,21 @@ pool:
   vmImage: ubuntu-24.04
 
 lockBehavior: sequential
-jobs:
-  - deployment: PrepareState
-    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), eq(variables['Build.Reason'], 'Manual'))
-    environment: dev
-    strategy:
-      runOnce:
-        deploy:
-          steps:
-            - download: none
-            - checkout: self
-              persistCredentials: false
-            - template: templates/install-terraform.yml
-            - template: templates/bootstrap.yml
-              parameters:
-                action: ${{ parameters.action }}
+
+stages:
+  - stage: dev
+    jobs:
+      - deployment: PrepareState
+        condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), eq(variables['Build.Reason'], 'Manual'))
+        environment: dev
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - download: none
+                - checkout: self
+                  persistCredentials: false
+                - template: templates/install-terraform.yml
+                - template: templates/bootstrap.yml
+                  parameters:
+                    action: ${{ parameters.action }}

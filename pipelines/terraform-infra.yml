@@ -16,84 +16,87 @@ pool:
   vmImage: ubuntu-24.04
 
 lockBehavior: sequential
-jobs:
-  - deployment: Infrastructure
-    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), eq(variables['Build.Reason'], 'Manual'))
-    environment: dev
-    timeoutInMinutes: 90
-    variables:
-      serviceConnection: sc-dev
-      terraformDirectory: terraform/environments/dev
-      resolvedAksVersion: $[ coalesce(variables['aksVersion'], '1.36.6') ]
-    strategy:
-      runOnce:
-        deploy:
-          steps:
-            - download: none
 
-            - checkout: self
-              persistCredentials: false
+stages:
+  - stage: dev
+    jobs:
+      - deployment: Infrastructure
+        condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), eq(variables['Build.Reason'], 'Manual'))
+        environment: dev
+        timeoutInMinutes: 90
+        variables:
+          serviceConnection: sc-dev
+          terraformDirectory: terraform/environments/dev
+          resolvedAksVersion: $[ coalesce(variables['aksVersion'], '1.36.6') ]
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - download: none
 
-            - template: templates/install-terraform.yml
+                - checkout: self
+                  persistCredentials: false
 
-            - ${{ if ne(parameters.action, 'destroy') }}:
-                - bash: timeout 60s python3 -B pipelines/scripts/cost.py
-                  continueOnError: true
-                  displayName: Estimate monthly EUR retail costs
-                - publish: $(Agent.TempDirectory)/cost.md
-                  displayName: Publish cost report
-                  artifact: cost-report
-                  continueOnError: true
+                - template: templates/install-terraform.yml
 
-            - pwsh: ./terraform/Write-BackendConfig.ps1 -Target dev
-              displayName: Write Terraform backend configuration
+                - ${{ if ne(parameters.action, 'destroy') }}:
+                    - bash: timeout 60s python3 -B pipelines/scripts/cost.py
+                      continueOnError: true
+                      displayName: Estimate monthly EUR retail costs
+                    - publish: $(Agent.TempDirectory)/cost.md
+                      displayName: Publish cost report
+                      artifact: cost-report
+                      continueOnError: true
 
-            - template: templates/terraform-task.yml
-              parameters:
-                serviceConnection: ${{ variables.serviceConnection }}
-                workingDirectory: ${{ variables.terraformDirectory }}
-                displayName: Terraform init
-                command: terraform init -lockfile=readonly -backend-config=dev.tfbackend
+                - pwsh: ./terraform/Write-BackendConfig.ps1 -Target dev
+                  displayName: Write Terraform backend configuration
 
-            - bash: terraform -chdir="${{ variables.terraformDirectory }}" validate
-              displayName: Terraform validate
-
-            - template: templates/terraform-task.yml
-              parameters:
-                serviceConnection: ${{ variables.serviceConnection }}
-                workingDirectory: ${{ variables.terraformDirectory }}
-                displayName: Preflight checks
-                command: python3 -B "$BUILD_SOURCESDIRECTORY/pipelines/scripts/preflight.py" "${{ parameters.action }}"
-
-            - template: templates/terraform-task.yml
-              parameters:
-                serviceConnection: ${{ variables.serviceConnection }}
-                workingDirectory: ${{ variables.terraformDirectory }}
-                displayName: Terraform (${{ parameters.action }})
-                ${{ if eq(parameters.action, 'plan') }}:
-                  command: terraform plan -lock-timeout=2m
-                ${{ else }}:
-                  command: terraform ${{ parameters.action }} -auto-approve -lock-timeout=2m
-
-            - ${{ if eq(parameters.action, 'apply') }}:
                 - template: templates/terraform-task.yml
                   parameters:
                     serviceConnection: ${{ variables.serviceConnection }}
                     workingDirectory: ${{ variables.terraformDirectory }}
-                    displayName: Export deployment contracts
-                    command: |
-                      mkdir "$AGENT_TEMPDIRECTORY/contracts"
-                      terraform output -json deployment_contract | jq -c '.[]' |
-                        while read -r contract; do
-                          namespace=$(jq -er '.namespace | select(test("^[a-z0-9-]+$"))' <<< "$contract")
-                          echo "$contract" > "$AGENT_TEMPDIRECTORY/contracts/$namespace.json"
-                        done
+                    displayName: Terraform init
+                    command: terraform init -lockfile=readonly -backend-config=dev.tfbackend
 
-                - publish: $(Agent.TempDirectory)/contracts
-                  displayName: Publish deployment contracts
-                  artifact: deployment-contracts
+                - bash: terraform -chdir="${{ variables.terraformDirectory }}" validate
+                  displayName: Terraform validate
 
-            - ${{ if and(eq(parameters.action, 'destroy'), parameters.includeBackend) }}:
-                - template: templates/bootstrap.yml
+                - template: templates/terraform-task.yml
                   parameters:
-                    action: destroy
+                    serviceConnection: ${{ variables.serviceConnection }}
+                    workingDirectory: ${{ variables.terraformDirectory }}
+                    displayName: Preflight checks
+                    command: python3 -B "$BUILD_SOURCESDIRECTORY/pipelines/scripts/preflight.py" "${{ parameters.action }}"
+
+                - template: templates/terraform-task.yml
+                  parameters:
+                    serviceConnection: ${{ variables.serviceConnection }}
+                    workingDirectory: ${{ variables.terraformDirectory }}
+                    displayName: Terraform (${{ parameters.action }})
+                    ${{ if eq(parameters.action, 'plan') }}:
+                      command: terraform plan -lock-timeout=2m
+                    ${{ else }}:
+                      command: terraform ${{ parameters.action }} -auto-approve -lock-timeout=2m
+
+                - ${{ if eq(parameters.action, 'apply') }}:
+                    - template: templates/terraform-task.yml
+                      parameters:
+                        serviceConnection: ${{ variables.serviceConnection }}
+                        workingDirectory: ${{ variables.terraformDirectory }}
+                        displayName: Export deployment contracts
+                        command: |
+                          mkdir "$AGENT_TEMPDIRECTORY/contracts"
+                          terraform output -json deployment_contract | jq -c '.[]' |
+                            while read -r contract; do
+                              namespace=$(jq -er '.namespace | select(test("^[a-z0-9-]+$"))' <<< "$contract")
+                              echo "$contract" > "$AGENT_TEMPDIRECTORY/contracts/$namespace.json"
+                            done
+
+                    - publish: $(Agent.TempDirectory)/contracts
+                      displayName: Publish deployment contracts
+                      artifact: deployment-contracts
+
+                - ${{ if and(eq(parameters.action, 'destroy'), parameters.includeBackend) }}:
+                    - template: templates/bootstrap.yml
+                      parameters:
+                        action: destroy

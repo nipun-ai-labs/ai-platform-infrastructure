@@ -27,7 +27,7 @@ pool:
   vmImage: ubuntu-24.04
 
 stages:
-  - stage: Power
+  - stage: dev
     condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), in(variables['Build.Reason'], 'Manual', 'Schedule'))
     lockBehavior: sequential
     jobs:
@@ -36,8 +36,8 @@ stages:
           action: ${{ parameters.action }}
 
   - ${{ if and(eq(parameters.action, 'start'), eq(parameters.expireAfterThreeHours, true)) }}:
-      - stage: Session
-        dependsOn: Power
+      - stage: dev_session
+        dependsOn: dev
         condition: and(succeeded(), eq(variables['Build.Reason'], 'Manual'))
         jobs:
           - job: WaitForExpiry
@@ -48,8 +48,8 @@ stages:
                 inputs:
                   delayForMinutes: '180'
 
-      - stage: Expire
-        dependsOn: Session
+      - stage: dev_expire
+        dependsOn: dev_session
         condition: and(succeeded(), eq(variables['Build.Reason'], 'Manual'), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
         lockBehavior: sequential
         jobs:

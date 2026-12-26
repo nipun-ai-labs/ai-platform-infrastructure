@@ -8,9 +8,13 @@ pr:
 pool:
   vmImage: ubuntu-24.04
 
-steps:
-  - checkout: self
-    persistCredentials: false
-  - template: templates/install-terraform.yml
-  - pwsh: ./pipelines/validate.ps1
-    displayName: Check formatting, validate Terraform and run Python and Terraform tests
+stages:
+  - stage: dev
+    jobs:
+      - job: Validate
+        steps:
+          - checkout: self
+            persistCredentials: false
+          - template: templates/install-terraform.yml
+          - pwsh: ./pipelines/validate.ps1
+            displayName: Check formatting, validate Terraform and run Python and Terraform tests
