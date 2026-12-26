@@ -23,13 +23,13 @@ Use Azure Pipelines exclusively for this project. Exclude GPUs, CUDA, vLLM, prod
 | Environment and region | dev, westeurope |
 | Shared resource group | rg-ai-labs-dev |
 | Cluster | aks-ai-labs-dev, AKS Free tier |
-| Linux system pool | Two Standard_D4ds_v4 nodes with 128 GiB ephemeral OS disks, fixed size, application scheduling enabled |
+| Linux system pool | One Standard_D4ds_v4 node with a 128 GiB ephemeral OS disk, fixed size, application scheduling enabled |
 | Network | vnet-ai-labs-dev, dedicated subnet, Azure CNI Overlay with enforced network policies |
 | Registry | One ACR Basic, preferred name acrnipunailabsdev, verify global uniqueness |
 | State | rg-ai-labs-tfstate, Standard LRS storage, private blob container tfstate, key platform/dev.tfstate |
 | Cost target | €20–30 per month assuming 20 running hours, subject to price verification |
 
-- Validate the intended tenant, subscription, resource providers, VM availability, regional and DDSv4 quotas, supported Kubernetes version, subnet size and non-overlapping address ranges before apply. Verify eight free vCPUs for provisioning and capacity for the configured upgrade surge. With one surge node, plan for twelve. Verify ephemeral OS disk support and temporary storage capacity. Treat all node-local data as disposable and test model rehydration after restart. Never substitute a different region or SKU silently.
+- Validate the intended tenant, subscription, resource providers, VM availability, regional and DDSv4 quotas, supported Kubernetes version, subnet size and non-overlapping address ranges before apply. Verify four free vCPUs for provisioning and capacity for the configured upgrade surge. With one surge node, plan for eight. Verify ephemeral OS disk support and temporary storage capacity. Treat all node-local data as disposable and test model rehydration after restart. Never substitute a different region or SKU silently.
 - Use managed identities, Entra authentication, Azure RBAC, an OIDC issuer and workload identity. Disable local AKS accounts and registry admin credentials. Grant image pulls to the kubelet identity. Match registry roles to the configured registry permission mode.
 - Document how hosted Ubuntu agents reach the AKS management API, ACR and state storage. Distinguish management access from workload exposure. Provide supported outbound connectivity and itemize its cost. Avoid dedicated NAT, private endpoints, premium services and additional pools by default.
 - Bootstrap state independently. Use Entra data-plane access, native blob locking, versioning and recovery settings. Document first-run state migration and recovery. Preserve backend resources through normal teardown. Pin tool and provider versions and commit the provider lock file.

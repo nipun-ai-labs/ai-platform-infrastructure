@@ -48,7 +48,7 @@ class Readiness(unittest.TestCase):
     def test_address_space(self):
         preflight.validate_network(self.env)
         for key, bad in (("subnet", "10.40.0.0/30"), ("services", "10.40.0.0/16"),
-                         ("pods", "10.42.0.0/23"), ("dns", "10.41.0.1"),
+                         ("pods", "10.42.0.0/24"), ("dns", "10.41.0.1"),
                          ("connected_ranges", ["10.40.4.0/24"])):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 preflight.validate_network(dict(self.env, network=dict(self.env["network"], **{key: bad})))
@@ -57,12 +57,12 @@ class Readiness(unittest.TestCase):
         family = "standardDDSv4Family"
         skus = [dict(name="Standard_D4ds_v4", family=family, restrictions=[],
                      capabilities=node_capabilities())]
-        usage = [dict(name=dict(value=k), limit=16, currentValue=4) for k in ("cores", family)]
+        usage = [dict(name=dict(value=k), limit=12, currentValue=4) for k in ("cores", family)]
         preflight.check_capacity(self.env, skus, usage)
-        string_usage = [dict(q, limit="16", currentValue="4") for q in usage]
+        string_usage = [dict(q, limit="12", currentValue="4") for q in usage]
         preflight.check_capacity(self.env, skus, string_usage)
         string_usage[1]["currentValue"] = "5"
-        with self.assertRaisesRegex(ValueError, "11 available"):
+        with self.assertRaisesRegex(ValueError, "7 available"):
             preflight.check_capacity(self.env, skus, string_usage)
         for q in usage:
             q["currentValue"] = 5
@@ -111,7 +111,7 @@ class Readiness(unittest.TestCase):
             return []
         self.env["cost"]["pipeline_monthly_eur"] = 0
         body, review = cost.report(self.env, synthetic)
-        self.assertIn("**Priced subtotal** | 0.00 | 40.00 | 1460.00", body)
+        self.assertIn("**Priced subtotal** | 0.00 | 20.00 | 730.00", body)
         self.assertTrue(review)
         with self.assertRaises(ValueError):
             cost.select([row, row], "D4ds v4", "1 Hour")
@@ -132,7 +132,7 @@ class Readiness(unittest.TestCase):
             ("group", "exists"): False,
             ("vm", "list-skus"): [dict(name="Standard_D4ds_v4", family=family,
                                      restrictions=[], capabilities=node_capabilities())],
-            ("vm", "list-usage"): [dict(name=dict(value=k), limit=12, currentValue=0)
+            ("vm", "list-usage"): [dict(name=dict(value=k), limit=10, currentValue=0)
                                    for k in ("cores", family)],
             ("aks", "get-versions"): dict(values=[dict(patchVersions={"1.34.0": {}})]),
             ("acr", "check-name"): dict(nameAvailable=True),

@@ -23,7 +23,7 @@ run "shared_cpu_platform" {
   assert {
     condition = (
       azurerm_kubernetes_cluster.dev.sku_tier == "Free" &&
-      azurerm_kubernetes_cluster.dev.default_node_pool[0].node_count == 2 &&
+      azurerm_kubernetes_cluster.dev.default_node_pool[0].node_count == 1 &&
       azurerm_kubernetes_cluster.dev.default_node_pool[0].vm_size == "Standard_D4ds_v4" &&
       azurerm_kubernetes_cluster.dev.default_node_pool[0].os_disk_type == "Ephemeral" &&
       azurerm_kubernetes_cluster.dev.default_node_pool[0].os_disk_size_gb == 128 &&

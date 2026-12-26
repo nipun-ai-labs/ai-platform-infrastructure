@@ -45,7 +45,7 @@ Each [Standard_D4ds_v4](https://learn.microsoft.com/en-us/azure/virtual-machines
 
 ## Interpretation
 
-Capacity checks require 12 free regional and DDSv4 cores for a fresh deployment including surge. For a matching running pool, the check credits existing nodes and still reserves headroom for surge. Quota checks cannot guarantee hardware availability. Name availability does not prove Terraform ownership. Confirm existing resource IDs against state before importing. Backend access is checked during initialization.
+Confirm AKS accepts a single system node before rollout. A node outage interrupts all workloads. Capacity checks require 8 free regional and DDSv4 cores for a fresh deployment including surge. For a matching running pool, the check credits existing nodes and still reserves headroom for surge. Quota checks cannot guarantee hardware availability. Name availability does not prove Terraform ownership. Confirm existing resource IDs against state before importing. Backend access is checked during initialization.
 
 The [Azure Retail Prices API](https://learn.microsoft.com/en-us/rest/api/cost-management/retail-prices/azure-retail-prices) supplies public EUR consumption rates. The model uses a 730-hour month and prices two Linux workers for 0, 20 or 730 hours. Ephemeral OS storage is included in compute. It assumes an outbound load balancer, one IPv4 address, Basic ACR and configured blob storage usage all month. Verify disk placement and actual billable network rules after provisioning. Unknown or ambiguous rates stay unpriced. Usage charges for transfer, processed data, transactions and old versions require manual review.
 
