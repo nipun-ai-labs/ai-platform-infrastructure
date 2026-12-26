@@ -6,6 +6,14 @@ parameters:
     values: [plan, apply, destroy]
 
 steps:
+  - pwsh: |
+      $ErrorActionPreference = 'Stop'
+      $PSNativeCommandUseErrorActionPreference = $true
+      ./terraform/Write-BackendConfig.ps1 -Target bootstrap -CheckOnly
+      terraform -chdir=terraform/bootstrap init -backend=false -input=false -lockfile=readonly
+      terraform -chdir=terraform/bootstrap validate
+    displayName: Validate bootstrap configuration
+
   - task: AzureCLI@2
     displayName: Terraform bootstrap (${{ parameters.action }})
     inputs:
@@ -53,7 +61,6 @@ steps:
             if ($available -ne 'true') { throw 'Storage account name unavailable' }
         }
         terraform $root init -lockfile=readonly
-        terraform $root validate
         if ($action -eq 'plan') {
             terraform $root plan -lock-timeout=2m
             return

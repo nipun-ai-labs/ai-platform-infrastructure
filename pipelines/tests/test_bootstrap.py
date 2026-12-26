@@ -65,6 +65,7 @@ function terraform {
 class Bootstrap(unittest.TestCase):
     def run_step(self, action, scenario, error=None):
         yaml = (Path(__file__).parents[1] / "templates/bootstrap.yml").read_text()
+        validation = textwrap.dedent(yaml.split("  - pwsh: |\n")[1].split("\n    displayName:")[0])
         body = textwrap.dedent(yaml.split("inlineScript: |\n")[1].split("\n    env:")[0])
         body = body.replace("${{ parameters.action }}", action)
         with tempfile.TemporaryDirectory() as temp:
@@ -73,14 +74,15 @@ class Bootstrap(unittest.TestCase):
             boot.mkdir(parents=True)
             for name in ("versions.tf", ".terraform.lock.hcl"):
                 (boot / name).touch()
-            (boot.parent / "Write-BackendConfig.ps1").write_text("param($Target)")
-            (root / "step.ps1").write_text(f"$scenario = '{scenario}'\n" + MOCKS + body)
+            (boot.parent / "Write-BackendConfig.ps1").write_text("param($Target, [switch]$CheckOnly)")
+            (root / "step.ps1").write_text(f"$scenario = '{scenario}'\n" + MOCKS + validation + "\n" + body)
             result = subprocess.run(["pwsh", "-NoProfile", "-File", "step.ps1"], cwd=root,
                                     text=True, capture_output=True)
             calls = (root / "calls").read_text()
             if " plan " in calls:
-                self.assertLess(calls.index(" init "), calls.index(" validate"))
-                self.assertLess(calls.index(" validate"), calls.index(" plan "))
+                self.assertLess(calls.index(" init -backend=false"), calls.index(" validate"))
+                self.assertLess(calls.index(" validate"), calls.index(" init -lockfile=readonly"))
+                self.assertLess(calls.index(" init -lockfile=readonly"), calls.index(" plan "))
             if error:
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(error, result.stderr)
