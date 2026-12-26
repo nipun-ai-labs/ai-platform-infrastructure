@@ -1,4 +1,8 @@
 parameters:
+  - name: serviceConnection
+    type: string
+  - name: workingDirectory
+    type: string
   - name: displayName
     type: string
   - name: command
@@ -8,14 +12,14 @@ steps:
   - task: AzureCLI@2
     displayName: ${{ parameters.displayName }}
     inputs:
-      azureSubscription: sc-dev
+      azureSubscription: ${{ parameters.serviceConnection }}
+      workingDirectory: ${{ parameters.workingDirectory }}
       visibleAzLogin: false
       scriptType: bash
       scriptLocation: inlineScript
       addSpnToEnvironment: true
       inlineScript: |
-        source pipelines/scripts/terraform-env.sh
-        cd terraform/environments/dev
+        source "$BUILD_SOURCESDIRECTORY/pipelines/scripts/terraform-env.sh"
         ${{ parameters.command }}
     env:
       SYSTEM_ACCESSTOKEN: $(System.AccessToken)
