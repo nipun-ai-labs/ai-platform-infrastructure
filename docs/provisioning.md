@@ -49,7 +49,7 @@ Confirm AKS accepts a single system node before rollout. A node outage interrupt
 
 The [Azure Retail Prices API](https://learn.microsoft.com/en-us/rest/api/cost-management/retail-prices/azure-retail-prices) supplies public EUR consumption rates. The model uses a 730-hour month and prices two Linux workers for 0, 20 or 730 hours. Ephemeral OS storage is included in compute. It assumes an outbound load balancer, one IPv4 address, Basic ACR and configured blob storage usage all month. Verify disk placement and actual billable network rules after provisioning. Unknown or ambiguous rates stay unpriced. Usage charges for transfer, processed data, transactions and old versions require manual review.
 
-The cost estimate is advisory. Unpriced items and a 20-hour estimate above €30 generate warnings. Neither warning pauses dev execution.
+The cost estimate is advisory. Missing configured rates and a 20-hour subtotal above the configured threshold generate separate warnings. Usage exclusions appear in the report. Estimation and publication failures do not block Terraform.
 
 ## Local checks
 

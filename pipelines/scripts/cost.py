@@ -3,14 +3,13 @@ import json
 import math
 import os
 import re
-import time
-from urllib.error import HTTPError
+from http.client import HTTPException
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 from urllib.request import urlopen
 
-from preflight import config, validate_network
+from preflight import config
 
 HOURS = 730
 SCENARIOS = (0, 20, HOURS)
@@ -39,15 +38,8 @@ def prices(region, service, predicate):
             return
         if urlsplit(url).netloc != "prices.azure.com" or urlsplit(url).scheme != "https":
             raise ValueError("Unexpected pagination URL")
-        for attempt in range(3):
-            try:
-                with urlopen(url, timeout=15) as response:
-                    page = json.load(response)
-                break
-            except OSError as exc:
-                if attempt == 2 or (isinstance(exc, HTTPError) and exc.code < 500 and exc.code != 429):
-                    raise
-                time.sleep(2 ** attempt)
+        with urlopen(url, timeout=5) as response:
+            page = json.load(response)
         yield from page["Items"]
         url = page.get("NextPageLink")
     if url:
@@ -66,9 +58,8 @@ def select(rows, meter, unit):
 
 
 def report(env, fetch=prices):
-    validate_network(env)
     totals = [0.0] * len(SCENARIOS)
-    missing = ["Bandwidth and processed data", "Blob operations and retained versions"]
+    missing = []
     lines = ["# Dev monthly retail estimate (EUR)", "",
              f"{datetime.now(timezone.utc).isoformat()} | {env['region']} | "
              f"Commit {os.environ.get('BUILD_SOURCEVERSION', 'local')}", "",
@@ -91,7 +82,7 @@ def report(env, fetch=prices):
             rate = row["retailPrice"]
             add(f"{label} ({region}, {rate} per {unit}, {row['meterId']})",
                 [rate * quantity(env, h) for h in SCENARIOS])
-        except (OSError, ValueError, KeyError, TypeError) as error:
+        except (HTTPException, OSError, ValueError, KeyError, TypeError) as error:
             missing.append(f"{label} ({type(error).__name__})")
     paid = env["cost"]["pipeline_monthly_eur"]
     if paid is None:
@@ -106,18 +97,22 @@ def report(env, fetch=prices):
     else:
         lines.append("| **No prices available** | — | — | — |")
     limit = env["cost"]["threshold_eur"]
-    review = bool(missing) or totals[1] > limit
-    lines.extend(["", "Unpriced items", ""] + ["- " + item for item in missing])
-    lines.extend(["", f"20-hour threshold €{limit}. Cost warning: {review}.",
+    warnings = []
+    if missing:
+        warnings.append("Missing prices for " + ", ".join(missing))
+    if totals[1] > limit:
+        warnings.append(f"20-hour subtotal exceeds EUR {limit}.")
+    lines.extend(["", f"20-hour threshold €{limit}.", *warnings, "",
+                  "Excludes bandwidth, processed data, blob operations and retained versions.",
                   "Ephemeral OS disks have no separate charge. Networking and registry are modeled for the full month. "
                   "Usage, taxes and negotiated discounts may change actual charges."])
-    return "\n".join(lines), review
+    return "\n".join(lines), warnings
 
 
 if __name__ == "__main__":
-    body, review = report(config())
+    body, warnings = report(config())
     path = Path(os.environ["AGENT_TEMPDIRECTORY"]) / "cost.md"
     path.write_text(body, encoding="utf-8")
     print(f"##vso[task.uploadsummary]{path}")
-    if review:
-        print("##vso[task.logissue type=warning]Estimate incomplete or above the 20-hour budget. Dev execution continues.")
+    for warning in warnings:
+        print(f"##vso[task.logissue type=warning]{warning}")

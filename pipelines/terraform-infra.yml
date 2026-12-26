@@ -32,10 +32,12 @@ jobs:
               persistCredentials: false
             - template: templates/install-terraform.yml
             - ${{ if ne(parameters.action, 'destroy') }}:
-                - bash: python3 -B pipelines/scripts/cost.py
+                - bash: timeout 60s python3 -B pipelines/scripts/cost.py
+                  continueOnError: true
                   displayName: Estimate monthly EUR retail costs
                 - publish: $(Agent.TempDirectory)/cost.md
                   artifact: cost-report
+                  continueOnError: true
             - task: AzureCLI@2
               displayName: Terraform (${{ parameters.action }})
               inputs:

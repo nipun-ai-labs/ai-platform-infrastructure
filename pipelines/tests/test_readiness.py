@@ -116,6 +116,16 @@ class Readiness(unittest.TestCase):
         with self.assertRaises(ValueError):
             cost.select([row, row], "D4ds v4", "1 Hour")
 
+    def test_budget_warning_only_above_threshold_with_all_rates(self):
+        self.env["cost"].update(pipeline_monthly_eur=30, threshold_eur=30)
+        with patch.dict(cost.METERS, {}, clear=True):
+            body, warnings = cost.report(self.env)
+            self.assertIn("Excludes bandwidth", body)
+            self.assertEqual(warnings, [])
+            self.env["cost"]["pipeline_monthly_eur"] = 31
+            _, warnings = cost.report(self.env)
+            self.assertEqual(warnings, ["20-hour subtotal exceeds EUR 30."])
+
     def test_unavailable_prices_require_review(self):
         def offline(*args):
             raise TimeoutError()
