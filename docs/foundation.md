@@ -14,7 +14,7 @@ Publish only the consuming namespace's entry from deployment_contract as JSON th
 
 Base commit 03bc4987e62a5f5f61b41310d07fcd3e63a30100 plus the working tree, Windows amd64, PowerShell 7.6.11, Terraform 1.14.6 and AzureRM 4.64.0. Run the README command to reproduce. Record the merged commit and pipeline URL with hosted results.
 
-- Recursive fmt, backend-disabled readonly init and validate passed in bootstrap, modules/platform and environments/dev.
+- Recursive fmt, backend-disabled readonly init and validate passed in bootstrap, modules/aks and environments/dev.
 - Two mocked plan tests passed for storage protection and platform configuration. Both pipeline YAML files parsed locally.
 - Provider locks cover Windows and Linux amd64. Local validation used a filesystem mirror built from HashiCorp downloads checked against published SHA256 sums after registry connection resets. No independent signature verification was performed.
 - Pending evidence includes hosted PR and main runs, federation, live preflight, cost review, state migration and recovery, actual image pulls, effective network isolation and a repeat no-change plan. No Azure resources were created.
