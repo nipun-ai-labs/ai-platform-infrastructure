@@ -36,71 +36,41 @@ jobs:
                   continueOnError: true
                   displayName: Estimate monthly EUR retail costs
                 - publish: $(Agent.TempDirectory)/cost.md
+                  displayName: Publish cost report
                   artifact: cost-report
                   continueOnError: true
-            - task: AzureCLI@2
-              displayName: Preflight checks
-              inputs:
-                azureSubscription: sc-dev
-                visibleAzLogin: false
-                scriptType: bash
-                scriptLocation: inlineScript
-                addSpnToEnvironment: true
-                inlineScript: |
-                  source pipelines/scripts/terraform-env.sh
-                  action="${{ parameters.action }}"
-                  pwsh -NoProfile -File terraform/Write-BackendConfig.ps1 -Target dev
-                  cd terraform/environments/dev
-                  terraform init -lockfile=readonly -backend-config=dev.tfbackend
-                  terraform validate
-                  python3 -B "$BUILD_SOURCESDIRECTORY/pipelines/scripts/preflight.py" "$action"
-              env:
-                SYSTEM_ACCESSTOKEN: $(System.AccessToken)
-                SYSTEM_OIDCREQUESTURI: $(System.OidcRequestUri)
-                TF_VAR_kubernetes_version: $(resolvedAksVersion)
-                ARM_USE_OIDC: 'true'
-                ARM_USE_AZUREAD: 'true'
-                TF_IN_AUTOMATION: 'true'
-                TF_INPUT: 'false'
-            - task: AzureCLI@2
-              displayName: Terraform (${{ parameters.action }})
-              inputs:
-                azureSubscription: sc-dev
-                visibleAzLogin: false
-                scriptType: bash
-                scriptLocation: inlineScript
-                addSpnToEnvironment: true
-                inlineScript: |
-                  source pipelines/scripts/terraform-env.sh
-                  action="${{ parameters.action }}"
-                  cd terraform/environments/dev
-                  case "$action" in
-                    plan)
-                      terraform plan -lock-timeout=2m
-                      ;;
-                    apply)
-                      terraform apply -auto-approve -lock-timeout=2m
+            - pwsh: ./terraform/Write-BackendConfig.ps1 -Target dev
+              displayName: Write Terraform backend configuration
+            - template: templates/dev-terraform-task.yml
+              parameters:
+                displayName: Terraform init
+                command: terraform init -lockfile=readonly -backend-config=dev.tfbackend
+            - bash: terraform -chdir=terraform/environments/dev validate
+              displayName: Terraform validate
+            - template: templates/dev-terraform-task.yml
+              parameters:
+                displayName: Preflight checks
+                command: python3 -B "$BUILD_SOURCESDIRECTORY/pipelines/scripts/preflight.py" "${{ parameters.action }}"
+            - template: templates/dev-terraform-task.yml
+              parameters:
+                displayName: Terraform (${{ parameters.action }})
+                ${{ if eq(parameters.action, 'plan') }}:
+                  command: terraform plan -lock-timeout=2m
+                ${{ else }}:
+                  command: terraform ${{ parameters.action }} -auto-approve -lock-timeout=2m
+            - ${{ if eq(parameters.action, 'apply') }}:
+                - template: templates/dev-terraform-task.yml
+                  parameters:
+                    displayName: Export deployment contracts
+                    command: |
                       mkdir "$AGENT_TEMPDIRECTORY/contracts"
                       terraform output -json deployment_contract | jq -c '.[]' |
                         while read -r contract; do
                           namespace=$(jq -er '.namespace | select(test("^[a-z0-9-]+$"))' <<< "$contract")
                           echo "$contract" > "$AGENT_TEMPDIRECTORY/contracts/$namespace.json"
                         done
-                      ;;
-                    destroy)
-                      terraform destroy -auto-approve -lock-timeout=2m
-                      ;;
-                  esac
-              env:
-                SYSTEM_ACCESSTOKEN: $(System.AccessToken)
-                SYSTEM_OIDCREQUESTURI: $(System.OidcRequestUri)
-                TF_VAR_kubernetes_version: $(resolvedAksVersion)
-                ARM_USE_OIDC: 'true'
-                ARM_USE_AZUREAD: 'true'
-                TF_IN_AUTOMATION: 'true'
-                TF_INPUT: 'false'
-            - ${{ if eq(parameters.action, 'apply') }}:
                 - publish: $(Agent.TempDirectory)/contracts
+                  displayName: Publish deployment contracts
                   artifact: deployment-contracts
             - ${{ if and(eq(parameters.action, 'destroy'), parameters.includeBackend) }}:
                 - template: templates/bootstrap.yml

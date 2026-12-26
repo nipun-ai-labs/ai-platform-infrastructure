@@ -1,0 +1,27 @@
+parameters:
+  - name: displayName
+    type: string
+  - name: command
+    type: string
+
+steps:
+  - task: AzureCLI@2
+    displayName: ${{ parameters.displayName }}
+    inputs:
+      azureSubscription: sc-dev
+      visibleAzLogin: false
+      scriptType: bash
+      scriptLocation: inlineScript
+      addSpnToEnvironment: true
+      inlineScript: |
+        source pipelines/scripts/terraform-env.sh
+        cd terraform/environments/dev
+        ${{ parameters.command }}
+    env:
+      SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+      SYSTEM_OIDCREQUESTURI: $(System.OidcRequestUri)
+      TF_VAR_kubernetes_version: $(resolvedAksVersion)
+      ARM_USE_OIDC: 'true'
+      ARM_USE_AZUREAD: 'true'
+      TF_IN_AUTOMATION: 'true'
+      TF_INPUT: 'false'
