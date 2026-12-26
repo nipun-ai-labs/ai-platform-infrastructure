@@ -24,7 +24,7 @@ namespaces: [inference, gateway, agents, evaluation, meal-api, meal-web]
 
 capacity:
   vm_size: Standard_D4ds_v4
-  nodes: 2
+  nodes: 1
   surge: 1
   disk_type: Ephemeral
   disk_gb: 128
