@@ -8,16 +8,16 @@ from pathlib import Path
 
 MOCKS = r"""
 $env:AGENT_TEMPDIRECTORY = $PWD.Path
-$script:applied = $script:migrated = $false
+$global:applied = $global:migrated = $false
 function az {
     switch -Wildcard ($args -join ' ') {
         'account show *' { '{"id":"sub","tenantId":"tenant","state":"Enabled"}' }
         'group exists -n dev *' { return [string]($scenario -eq 'live') }
-        'group exists *' { [string](!$script:applied -and $scenario -notin 'fresh','collision') }
+        'group exists *' { [string](!$global:applied -and $scenario -notin 'fresh','collision') }
         'group show *' { 'west' }
         'storage account show *' { }
         'storage account check-name *' { 'true' }
-        'storage blob exists *' { [string]($script:migrated -or $scenario -notin 'fresh','missing') }
+        'storage blob exists *' { [string]($global:migrated -or $scenario -notin 'fresh','missing') }
         'resource list *' { ConvertTo-Json -InputObject @(@{id=$storageId}) }
         'storage container list *' { 'boot','state','sessions' }
         'storage blob list *' {
@@ -41,13 +41,13 @@ function terraform {
                              container='state';key='dev.tfstate';session_container='sessions'}}
             $cfg | ConvertTo-Json -Compress | ConvertTo-Json
         }
-        init { if ($args -contains '-migrate-state') { $script:migrated = $true } }
+        init { if ($args -contains '-migrate-state') { $global:migrated = $true } }
         validate { }
         plan { }
         state { '{"resources":[]}' }
         show {
             $changes = @()
-            if ($action -eq 'destroy') {
+            if ($Operation -eq 'destroy') {
                 foreach ($entry in $expected.GetEnumerator()) {
                     $id = if ($scenario -eq 'wrong') { 'wrong' } else { $entry.Value }
                     $changes += @{address=$entry.Key;change=@{actions=@('delete');before=@{id=$id}}}
@@ -55,7 +55,7 @@ function terraform {
             }
             @{complete=$true;resource_changes=$changes} | ConvertTo-Json -Depth 8
         }
-        apply { $script:applied = $true }
+        apply { $global:applied = $true }
         default { throw "Unexpected terraform call $args" }
     }
 }
@@ -66,15 +66,18 @@ class Bootstrap(unittest.TestCase):
     def run_step(self, action, scenario, error=None):
         yaml = (Path(__file__).parents[1] / "templates/bootstrap.yml").read_text()
         validation = textwrap.dedent(yaml.split("  - pwsh: |\n")[1].split("\n    displayName:")[0])
-        body = textwrap.dedent(yaml.split("inlineScript: |\n")[1].split("\n    env:")[0])
-        body = body.replace("${{ parameters.action }}", action)
+        script = Path(__file__).parents[1] / "scripts/Bootstrap.ps1"
+        require_existing = " -RequireExisting" if action == "destroy" else ""
+        body = f"& '{script}' -Operation init{require_existing}\n& '{script}' -Operation {action}"
+        if action == "apply":
+            body += f"\n& '{script}' -Operation verify"
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             boot = root / "terraform/bootstrap"
             boot.mkdir(parents=True)
             for name in ("versions.tf", ".terraform.lock.hcl"):
                 (boot / name).touch()
-            (boot.parent / "Write-BackendConfig.ps1").write_text("param($Target, [switch]$CheckOnly)")
+            (boot.parent / "Write-BackendConfig.ps1").write_text("param($Target, [switch]$CheckOnly)\nif (!$CheckOnly) { New-Item terraform/bootstrap/backend.generated.tf | Out-Null }")
             (root / "step.ps1").write_text(f"$scenario = '{scenario}'\n" + MOCKS + validation + "\n" + body)
             result = subprocess.run(["pwsh", "-NoProfile", "-File", "step.ps1"], cwd=root,
                                     text=True, capture_output=True)
@@ -95,7 +98,7 @@ class Bootstrap(unittest.TestCase):
             with self.subTest(scenario=scenario):
                 self.assertNotIn(" apply ", self.run_step("plan", scenario))
                 calls = self.run_step("apply", scenario)
-                self.assertIn(" apply ", calls)
+                self.assertLess(calls.index(" apply "), calls.index("-detailed-exitcode"))
                 self.assertEqual("-migrate-state" in calls, scenario == "fresh")
 
     def test_state_protection(self):

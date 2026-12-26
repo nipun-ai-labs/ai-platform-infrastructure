@@ -1,0 +1,31 @@
+parameters:
+  - name: serviceConnection
+    type: string
+  - name: operation
+    type: string
+    values: [init, plan, apply, destroy, verify]
+  - name: requireExisting
+    type: boolean
+    default: false
+
+steps:
+  - task: AzureCLI@2
+    displayName: Terraform bootstrap (${{ parameters.operation }})
+    inputs:
+      connectedServiceNameARM: ${{ parameters.serviceConnection }}
+      visibleAzLogin: false
+      addSpnToEnvironment: true
+      scriptType: pscore
+      scriptLocation: scriptPath
+      scriptPath: pipelines/scripts/Bootstrap.ps1
+      ${{ if parameters.requireExisting }}:
+        scriptArguments: -Operation ${{ parameters.operation }} -RequireExisting
+      ${{ else }}:
+        scriptArguments: -Operation ${{ parameters.operation }}
+    env:
+      SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+      SYSTEM_OIDCREQUESTURI: $(System.OidcRequestUri)
+      ARM_USE_OIDC: 'true'
+      ARM_USE_AZUREAD: 'true'
+      TF_IN_AUTOMATION: 'true'
+      TF_INPUT: 'false'
