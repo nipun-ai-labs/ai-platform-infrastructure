@@ -21,6 +21,8 @@ jobs:
     condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), eq(variables['Build.Reason'], 'Manual'))
     environment: dev
     timeoutInMinutes: 90
+    variables:
+      resolvedAksVersion: $[ coalesce(variables['aksVersion'], '1.36.6') ]
     strategy:
       runOnce:
         deploy:
@@ -78,7 +80,7 @@ jobs:
               env:
                 SYSTEM_ACCESSTOKEN: $(System.AccessToken)
                 SYSTEM_OIDCREQUESTURI: $(System.OidcRequestUri)
-                TF_VAR_kubernetes_version: $[ coalesce(variables['aksVersion'], '1.36.6') ]
+                TF_VAR_kubernetes_version: $(resolvedAksVersion)
                 ARM_USE_OIDC: 'true'
                 ARM_USE_AZUREAD: 'true'
                 TF_IN_AUTOMATION: 'true'
