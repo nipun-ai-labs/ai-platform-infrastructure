@@ -144,6 +144,10 @@ class Readiness(unittest.TestCase):
         with patch.dict(os.environ, TF_VAR_kubernetes_version="1.34.0"), patch.object(
                 preflight, "az", fake), patch.object(preflight, "check_dev_state"):
             preflight.run("plan")
+            for value in ("$(aksVersion)", "", "1.34", "1.35.0"):
+                with self.subTest(value=value), patch.dict(os.environ, TF_VAR_kubernetes_version=value):
+                    with self.assertRaisesRegex(ValueError, "aksVersion.*westeurope.*1.34.0"):
+                        preflight.run("plan")
             responses[("acr", "check-name")]["nameAvailable"] = False
             with self.assertRaisesRegex(ValueError, "Registry name unavailable"):
                 preflight.run("plan")

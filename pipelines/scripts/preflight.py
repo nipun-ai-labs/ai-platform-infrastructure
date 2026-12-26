@@ -142,11 +142,16 @@ def run(action):
     check_capacity(env, az("vm", "list-skus", "-l", region, "--size", env["capacity"]["vm_size"],
                            "--resource-type", "virtualMachines", "--all"),
                    az("vm", "list-usage", "-l", region), existing_nodes)
-    patch = os.environ["TF_VAR_kubernetes_version"]
-    require(re.fullmatch(r"1\.\d+\.\d+", patch), "Set aksVersion to an exact patch")
+    patch = os.environ.get("TF_VAR_kubernetes_version", "")
     versions = az("aks", "get-versions", "-l", region)["values"]
-    require(any(not v.get("isPreview") and patch in v["patchVersions"] for v in versions),
-            "Requested AKS patch unavailable")
+    patches = sorted({p for v in versions if not v.get("isPreview")
+                      for p in (v.get("patchVersions") or {}) if re.fullmatch(r"1\.\d+\.\d+", p)},
+                     key=lambda p: tuple(map(int, p.split("."))), reverse=True)
+    require(patches, f"No GA AKS patches returned for {region}")
+    if patch not in patches:
+        reason = "missing" if not patch or patch == "$(aksVersion)" else "invalid or unavailable"
+        raise ValueError(f"aksVersion is {reason}. Set the terraform-infra pipeline variable "
+                         f"aksVersion to one exact GA patch for {region} from this list: {', '.join(patches)}")
     registry = names["registry"]
     require(re.fullmatch("[a-z0-9]{5,50}", registry), "Invalid registry name")
     existing = az("acr", "list", "-g", names["resource_group"]) if dev_present else []
