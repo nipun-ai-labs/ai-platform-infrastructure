@@ -7,7 +7,7 @@ steps:
   - task: AzureCLI@2
     displayName: Terraform bootstrap (${{ parameters.action }})
     inputs:
-      azureSubscription: sc-dev
+      azureSubscription: ${{ variables.serviceConnection }}
       visibleAzLogin: false
       addSpnToEnvironment: true
       scriptType: pscore
@@ -16,7 +16,7 @@ steps:
         $ErrorActionPreference = 'Stop'
         $PSNativeCommandUseErrorActionPreference = $true
         $action = '${{ parameters.action }}'
-        $config = 'jsonencode(yamldecode(file("dev/variables.yml")))' |
+        $config = 'jsonencode(yamldecode(yamldecode(file("dev/variables.yml")).variables.infrastructure))' |
             terraform -chdir=environments console -no-color | ConvertFrom-Json | ConvertFrom-Json
         $state = $config.state
         $group = $state.resource_group

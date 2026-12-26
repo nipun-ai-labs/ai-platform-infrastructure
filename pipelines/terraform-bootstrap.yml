@@ -8,6 +8,9 @@ parameters:
     default: plan
     values: [plan, apply, destroy]
 
+variables:
+  - template: ../environments/dev/variables.yml
+
 pool:
   vmImage: ubuntu-24.04
 

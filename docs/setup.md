@@ -17,7 +17,7 @@ Use one Azure Resource Manager service connection named `sc-dev` for dev. Each A
 
 ### Expected Azure IDs
 
-Set `azure.subscription_id` and `azure.tenant_id` once in [dev variables](../environments/dev/variables.yml). Bootstrap, infrastructure and lifecycle use these reviewed identifiers and reject a different Azure account. No Azure DevOps variables or Library group are needed for these IDs. Keep credentials, tokens and client secrets out of Git. Protect changes to this file through main branch review.
+Set `variables.serviceConnection` to the Azure DevOps service connection name. Keep the nested settings indented under `variables.infrastructure: |`. In that block, set `azure.subscription_id` and `azure.tenant_id` once in [dev variables](../environments/dev/variables.yml). Bootstrap, infrastructure and lifecycle use these reviewed identifiers and reject a different Azure account. No Azure DevOps variables or Library group are needed for these IDs. Keep credentials, tokens and client secrets out of Git. Protect changes to this file through main branch review.
 
 Have a subscription administrator register Microsoft.Storage, Microsoft.Network, Microsoft.Compute, Microsoft.ContainerService, Microsoft.ContainerRegistry and Microsoft.ManagedIdentity.
 

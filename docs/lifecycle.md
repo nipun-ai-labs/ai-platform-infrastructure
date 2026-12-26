@@ -30,7 +30,7 @@ The task polls every 20 seconds for up to 60 observations. It waits during trans
 Read-only PowerShell 7 check with an authorized Azure CLI session from the repository root:
 
 ```powershell
-$names = 'jsonencode(yamldecode(file("dev/variables.yml")).platform)' |
+$names = 'jsonencode(yamldecode(yamldecode(file("dev/variables.yml")).variables.infrastructure).platform)' |
     terraform -chdir=environments console -no-color |
     ConvertFrom-Json | ConvertFrom-Json
 az account show --query '{subscription:id,tenant:tenantId}' -o table

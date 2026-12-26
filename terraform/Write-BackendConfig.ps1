@@ -12,7 +12,7 @@ $PSNativeCommandUseErrorActionPreference = $true
 
 # Evaluate YAML in the parent directory without initializing either backend.
 $dir = Join-Path $PSScriptRoot '../environments'
-$expression = 'jsonencode(yamldecode(file("dev/variables.yml")).state)'
+$expression = 'jsonencode(yamldecode(yamldecode(file("dev/variables.yml")).variables.infrastructure).state)'
 $state = $expression | terraform "-chdir=$dir" console -no-color |
     ConvertFrom-Json | ConvertFrom-Json
 

@@ -14,7 +14,7 @@ def config():
     root = Path(__file__).resolve().parents[2] / "environments"
     result = subprocess.run(
         ["terraform", "console", "-no-color"], cwd=root,
-        input='jsonencode(yamldecode(file("dev/variables.yml")))\n',
+        input='jsonencode(yamldecode(yamldecode(file("dev/variables.yml")).variables.infrastructure))\n',
         text=True, check=True, capture_output=True)
     return json.loads(json.loads(result.stdout))
 

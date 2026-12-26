@@ -12,6 +12,9 @@ parameters:
     type: boolean
     default: false
 
+variables:
+  - template: ../environments/dev/variables.yml
+
 pool:
   vmImage: ubuntu-24.04
 
@@ -25,7 +28,6 @@ stages:
         environment: dev
         timeoutInMinutes: 90
         variables:
-          serviceConnection: sc-dev
           terraformDirectory: terraform/platform
           resolvedAksVersion: $[ coalesce(variables['aksVersion'], '1.36.6') ]
         strategy:
