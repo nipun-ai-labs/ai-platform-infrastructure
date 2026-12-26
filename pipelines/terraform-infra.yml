@@ -78,7 +78,7 @@ jobs:
               env:
                 SYSTEM_ACCESSTOKEN: $(System.AccessToken)
                 SYSTEM_OIDCREQUESTURI: $(System.OidcRequestUri)
-                TF_VAR_kubernetes_version: $(aksVersion)
+                TF_VAR_kubernetes_version: $[ coalesce(variables['aksVersion'], '1.36.6') ]
                 ARM_USE_OIDC: 'true'
                 ARM_USE_AZUREAD: 'true'
                 TF_IN_AUTOMATION: 'true'

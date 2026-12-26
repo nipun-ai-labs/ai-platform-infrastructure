@@ -5,7 +5,7 @@ The [bootstrap pipeline](../pipelines/terraform-bootstrap.yml) and [infrastructu
 ## Before the first run
 
 1. Complete [Azure DevOps setup](setup.md), including branch protection, job permissions and the exclusive dev lock. Create the pipelines from their matching YAML files under `pipelines/`.
-2. Review [dev configuration](../terraform/environments/dev/variables.yml). Set `aksVersion` on terraform-infra to an exact GA patch. An empty `connected_ranges` list assumes no connected networks. Set pipeline cost to zero only for confirmed free capacity.
+2. Review [dev configuration](../terraform/environments/dev/variables.yml). The infrastructure pipeline defaults to Kubernetes 1.36.6. Set `aksVersion` to override it with an exact GA patch supported in West Europe. An empty `connected_ranges` list assumes no connected networks. Set pipeline cost to zero only for confirmed free capacity.
 3. Restrict run logs and artifacts to authorized operators. Share only the individual deployment contract for each application.
 
 ## Run pipeline options
