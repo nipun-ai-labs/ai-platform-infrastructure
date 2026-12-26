@@ -39,6 +39,30 @@ jobs:
                   artifact: cost-report
                   continueOnError: true
             - task: AzureCLI@2
+              displayName: Preflight checks
+              inputs:
+                azureSubscription: sc-dev
+                visibleAzLogin: false
+                scriptType: bash
+                scriptLocation: inlineScript
+                addSpnToEnvironment: true
+                inlineScript: |
+                  source pipelines/scripts/terraform-env.sh
+                  action="${{ parameters.action }}"
+                  pwsh -NoProfile -File terraform/Write-BackendConfig.ps1 -Target dev
+                  cd terraform/environments/dev
+                  terraform init -lockfile=readonly -backend-config=dev.tfbackend
+                  terraform validate
+                  python3 -B "$BUILD_SOURCESDIRECTORY/pipelines/scripts/preflight.py" "$action"
+              env:
+                SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+                SYSTEM_OIDCREQUESTURI: $(System.OidcRequestUri)
+                TF_VAR_kubernetes_version: $(resolvedAksVersion)
+                ARM_USE_OIDC: 'true'
+                ARM_USE_AZUREAD: 'true'
+                TF_IN_AUTOMATION: 'true'
+                TF_INPUT: 'false'
+            - task: AzureCLI@2
               displayName: Terraform (${{ parameters.action }})
               inputs:
                 azureSubscription: sc-dev
@@ -47,21 +71,9 @@ jobs:
                 scriptLocation: inlineScript
                 addSpnToEnvironment: true
                 inlineScript: |
-                  set -euo pipefail
-                  umask 077
-                  export ARM_CLIENT_ID="$servicePrincipalId" ARM_TENANT_ID="$tenantId"
-                  export ARM_OIDC_AZURE_SERVICE_CONNECTION_ID="${AZURESUBSCRIPTION_SERVICE_CONNECTION_ID:?}"
-                  export ARM_ADO_PIPELINE_SERVICE_CONNECTION_ID="$ARM_OIDC_AZURE_SERVICE_CONNECTION_ID"
-                  export ARM_SUBSCRIPTION_ID
-                  ARM_SUBSCRIPTION_ID=$(az account show --query id -o tsv)
-
+                  source pipelines/scripts/terraform-env.sh
                   action="${{ parameters.action }}"
-                  pwsh -NoProfile -File terraform/Write-BackendConfig.ps1 -Target dev
                   cd terraform/environments/dev
-                  terraform init -lockfile=readonly -backend-config=dev.tfbackend
-                  terraform validate
-                  python3 -B "$BUILD_SOURCESDIRECTORY/pipelines/scripts/preflight.py" "$action"
-
                   case "$action" in
                     plan)
                       terraform plan -lock-timeout=2m
